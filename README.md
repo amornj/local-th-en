@@ -21,6 +21,8 @@ Choose the Thai or English hotkey for each recording. Language detection is not 
 
 The microphone button records a preview in the app; Settings chooses its language. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
 
+The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. If the current app does not support automatic insertion, holding a shortcut still records; open Local TH-EN afterward and use **Copy text**.
+
 Automatic insertion uses writable Windows UI Automation text fields. Changing the destination, selection, or cursor cancels insertion and keeps text for copying. Password and read-only fields are excluded. Custom editors or elevated apps may require copying. The app inserts Unicode without using the clipboard or pressing Enter. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible.
 
 ## Local processing

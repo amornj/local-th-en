@@ -74,7 +74,7 @@ namespace LocalThEn {
             Text = "Local TH-EN"; BackColor = Theme.Paper; ForeColor = Theme.Ink;
             Font = new Font("Segoe UI", 10); ClientSize = new Size(920, 660); MinimumSize = new Size(800, 600);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
-            idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Theme.Accent);
+            idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
             processingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51)); insertedIcon = AppIcon.Create(Theme.Ready);
             Icon = idleIcon;
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(40, 28, 40, 22), ColumnCount = 1, RowCount = 8 };
@@ -176,10 +176,11 @@ namespace LocalThEn {
             if (!speech.Ready || !cleanupReady) { error.Text = "Models need setup. Check Settings, then choose Retry setup."; return; }
             bool failed = false;
             try {
-                destination = shortcut && settings.AutoInsert ? TextInsertion.Capture() : null;
+                string insertionWarning = "";
+                destination = shortcut && settings.AutoInsert ? TextInsertion.CaptureForRecording(TextInsertion.Capture, out insertionWarning) : null;
                 recordingMode = mode; speech.BeginCapture(mode); recorder.Start(settings.Microphone);
                 fromShortcut = shortcut; recordStart = DateTime.UtcNow; indicatorUntil = DateTime.MinValue;
-                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = ""; RefreshState();
+                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionWarning; RefreshState();
             } catch (Exception ex) {
                 destination = null; busy = true; error.Text = ex.Message; RefreshState();
                 failed = true;

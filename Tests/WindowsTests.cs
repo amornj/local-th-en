@@ -73,6 +73,18 @@ namespace LocalThEn {
                 Check(Settings.DataDirectory.EndsWith("\\LocalThEn"), "Thai preferences use an independent directory");
                 Check(Settings.CpuThreads == 2, "CPU threads are fixed at two");
 
+                string insertionWarning;
+                var writableTarget = new TextDestination();
+                Check(TextInsertion.CaptureForRecording(() => writableTarget, out insertionWarning) == writableTarget && insertionWarning == "", "writable destinations retain automatic insertion without a warning");
+                Check(TextInsertion.CaptureForRecording(() => null, out insertionWarning) == null && insertionWarning == "", "recording in the app needs no insertion destination");
+                foreach (Exception unavailable in new Exception[] {
+                    new InvalidOperationException("Unsupported, password or read-only field"),
+                    new System.Windows.Automation.ElementNotAvailableException(),
+                    new COMException("The editor's automation provider is unavailable")
+                }) {
+                    Check(TextInsertion.CaptureForRecording(() => { throw unavailable; }, out insertionWarning) == null && insertionWarning.Contains("Recording continues"), "destination failure allows recording and prevents automatic insertion: " + unavailable.GetType().Name);
+                }
+
                 string text = "สวัสดีครับ hello 🩺"; var events = Native.UnicodeEvents(text);
                 Check(events.Length == text.Length * 2 && new string(events.Where((e, i) => i % 2 == 0).Select(e => (char)e.data.keyboard.scan).ToArray()) == text, "Thai and surrogate pairs survive Unicode typing");
                 Check(events.All(e => e.type == 1 && e.data.keyboard.key == 0 && (e.data.keyboard.flags == 4 || e.data.keyboard.flags == 6)), "typing emits only Unicode down/up events");

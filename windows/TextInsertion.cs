@@ -52,6 +52,15 @@ namespace LocalThEn {
         public TextPatternRange Caret;
     }
     public static class TextInsertion {
+        internal static TextDestination CaptureForRecording(Func<TextDestination> capture, out string warning) {
+            warning = "";
+            try { return capture(); }
+            catch (Exception) {
+                // An unsupported destination disables insertion, not hold-to-speak recording.
+                warning = "Automatic insertion is unavailable here. Recording continues; open Local TH-EN to copy the result.";
+                return null;
+            }
+        }
         private static TextPatternRange Selection(AutomationElement element) {
             object pattern;
             if (!element.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return null;
