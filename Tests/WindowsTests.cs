@@ -28,6 +28,24 @@ namespace LocalThEn {
                 keys.Handle(0xA5, true, true); keys.Handle(0xA5, false, true);
                 keys.Handle(0xA3, true, true); keys.Handle(0xA3, false, true);
                 Check(changes.Skip(2).SequenceEqual(new[] { "Thai:True", "Thai:False", "English:True", "English:False" }), "Right Alt selects Thai and Right Ctrl selects English");
+                Check(settings.ThaiHotkey == 0xA5 && settings.EnglishHotkey == 0xA3 && settings.AutoHotkey == 0x14, "three language hotkeys have the requested defaults");
+                keys.Configure(0x77, 0x78, 0x79); changes.Clear();
+                Check(!keys.Handle(0xA5, true, true) && !keys.Handle(0xA5, false, true) && !keys.Handle(0x14, true, true), "old default keys are released after remapping");
+                foreach (int key in new[] { 0x77, 0x78, 0x79 }) { keys.Handle(key, true, true); keys.Handle(key, false, true); }
+                Check(changes.SequenceEqual(new[] { "Thai:True", "Thai:False", "English:True", "English:False", "Auto:True", "Auto:False" }), "custom F8/F9/F10 keys route to their assigned language modes");
+                changes.Clear(); keys.Handle(0x77, true, true); keys.Configure(0x7A, 0x7B, 0x7C); keys.Handle(0x77, false, false);
+                Check(changes.SequenceEqual(new[] { "Thai:True", "Thai:False" }), "remapping preserves ownership and suppresses release of an already held key");
+                bool duplicateRejected = false;
+                try { keys.Configure(0x77, 0x77, 0x79); } catch (InvalidOperationException) { duplicateRejected = true; }
+                Check(duplicateRejected && !Hotkeys.Valid(0x41, 0x78, 0x79), "duplicate and unsupported language hotkeys are rejected");
+                var preferencesJson = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var customSettings = new Settings { ThaiHotkey = 0x77, EnglishHotkey = 0x78, AutoHotkey = 0x79 };
+                var roundtrip = preferencesJson.Deserialize<Settings>(preferencesJson.Serialize(customSettings)); roundtrip.Normalize();
+                Check(roundtrip.ThaiHotkey == 0x77 && roundtrip.EnglishHotkey == 0x78 && roundtrip.AutoHotkey == 0x79, "all three custom keys survive preference serialization");
+                var legacy = preferencesJson.Deserialize<Settings>("{\"CpuThreads\":4}"); legacy.Normalize();
+                Check(legacy.ThaiHotkey == 0xA5 && legacy.EnglishHotkey == 0xA3 && legacy.AutoHotkey == 0x14, "existing preferences without hotkeys retain the defaults");
+                roundtrip.EnglishHotkey = roundtrip.ThaiHotkey; roundtrip.Normalize();
+                Check(roundtrip.ThaiHotkey == 0xA5 && roundtrip.EnglishHotkey == 0xA3 && roundtrip.AutoHotkey == 0x14, "corrupt stored shortcuts recover to a valid default mapping");
                 Check(Settings.CleanupApiBase == "http://127.0.0.1:18394/v1", "Qwen uses a separate local port from Local Wispr");
                 var routed = new SpeechResult { segments = new[] {
                     new SpeechSegment { language = "th", text = "สวัสดีครับ" },

@@ -3,26 +3,52 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Linq;
+using System.Windows.Forms;
 
 namespace LocalThEn {
     public enum DictationMode { Thai, English, Auto }
+    internal static class Hotkeys {
+        internal static readonly int[] Choices = new[] { 0xA5, 0xA3, 0xA1, 0xA4, 0xA2, 0xA0, 0x14 }
+            .Concat(Enumerable.Range(0x70, 24)).Concat(new[] { 0x13, 0x91, 0x2D }).ToArray();
+        internal static string Name(int key) {
+            switch (key) {
+                case 0xA5: return "Right Alt"; case 0xA3: return "Right Ctrl"; case 0xA1: return "Right Shift";
+                case 0xA4: return "Left Alt"; case 0xA2: return "Left Ctrl"; case 0xA0: return "Left Shift";
+                case 0x14: return "Caps Lock"; case 0x91: return "Scroll Lock";
+                default: return ((Keys)key).ToString();
+            }
+        }
+        internal static bool Valid(int thai, int english, int automatic) {
+            return Choices.Contains(thai) && Choices.Contains(english) && Choices.Contains(automatic) &&
+                thai != english && thai != automatic && english != automatic;
+        }
+        internal static void Validate(int thai, int english, int automatic) {
+            if (!Valid(thai, english, automatic)) throw new InvalidOperationException("Choose a different supported key for Thai, English and automatic mode.");
+        }
+    }
     internal sealed class DictationKeys {
-        private readonly HashSet<int> pressed = new HashSet<int>();
+        private readonly Dictionary<int, DictationMode> pressed = new Dictionary<int, DictationMode>();
+        private Dictionary<int, DictationMode> bindings;
         private int owner;
         internal event Action<DictationMode, bool> Changed;
-        internal static bool IsShortcut(int key) { return key == 0xA5 || key == 0xA3 || key == 0x14; }
-        internal static DictationMode Mode(int key) { return key == 0xA5 ? DictationMode.Thai : key == 0xA3 ? DictationMode.English : DictationMode.Auto; }
+        internal DictationKeys() { Configure(0xA5, 0xA3, 0x14); }
+        internal void Configure(int thai, int english, int automatic) {
+            Hotkeys.Validate(thai, english, automatic);
+            bindings = new Dictionary<int, DictationMode> { { thai, DictationMode.Thai }, { english, DictationMode.English }, { automatic, DictationMode.Auto } };
+        }
         internal bool Handle(int key, bool down, bool enabled) {
-            if (!IsShortcut(key)) return false;
+            DictationMode mode;
             if (down) {
-                if (pressed.Contains(key)) return true;
-                if (!enabled) return false;
-                pressed.Add(key);
-                if (owner == 0) { owner = key; if (Changed != null) Changed(Mode(key), true); }
+                if (pressed.ContainsKey(key)) return true;
+                if (!enabled || !bindings.TryGetValue(key, out mode)) return false;
+                pressed.Add(key, mode);
+                if (owner == 0) { owner = key; if (Changed != null) Changed(mode, true); }
                 return true;
             }
-            if (!pressed.Remove(key)) return false;
-            if (owner == key) { owner = 0; if (Changed != null) Changed(Mode(key), false); }
+            if (!pressed.TryGetValue(key, out mode)) return false;
+            pressed.Remove(key);
+            if (owner == key) { owner = 0; if (Changed != null) Changed(mode, false); }
             return true;
         }
     }
@@ -42,6 +68,7 @@ namespace LocalThEn {
             callback = OnKey;
             keys.Changed += delegate(DictationMode mode, bool down) { if (Changed != null) Changed(mode, down); };
         }
+        public void Configure(Settings settings) { keys.Configure(settings.ThaiHotkey, settings.EnglishHotkey, settings.AutoHotkey); }
         public void Start() {
             if (hook != IntPtr.Zero) return;
             using (Process process = Process.GetCurrentProcess())

@@ -18,6 +18,9 @@ namespace LocalThEn {
         public string GetApiKey() { return ""; }
         public void SetApiKey(string value) { }
         public int CpuThreads = 2;
+        public int ThaiHotkey = 0xA5;
+        public int EnglishHotkey = 0xA3;
+        public int AutoHotkey = 0x14;
         public string PreviewMode = "auto";
         public bool AutoInsert = true;
         public bool AutoCopy = false;
@@ -39,6 +42,7 @@ namespace LocalThEn {
         internal void Normalize() {
             CpuThreads = Math.Max(1, Math.Min(8, CpuThreads));
             if (PreviewMode != "th" && PreviewMode != "en") PreviewMode = "auto";
+            if (!Hotkeys.Valid(ThaiHotkey, EnglishHotkey, AutoHotkey)) { ThaiHotkey = 0xA5; EnglishHotkey = 0xA3; AutoHotkey = 0x14; }
         }
         public void Discover() { Discover(AppDomain.CurrentDomain.BaseDirectory); }
         internal void Discover(string directory) {
@@ -54,6 +58,7 @@ namespace LocalThEn {
             if (!File.Exists(ModelPath)) ModelPath = RuntimePaths.FindAsset(directory, "models/qwen2.5-0.5b-instruct-q4_k_m.gguf", false);
         }
         public void Save() {
+            Hotkeys.Validate(ThaiHotkey, EnglishHotkey, AutoHotkey);
             Normalize();
             Directory.CreateDirectory(DataDirectory);
             var serializer = new JavaScriptSerializer();

@@ -26,7 +26,7 @@ foreach ($reference in $references) { $common += "/reference:$frameworkRoot\$ref
 foreach ($reference in @('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll')) { $common += "/reference:$frameworkRoot\WPF\$reference" }
 & $compiler @common /target:winexe "/out:$OutputDirectory\LocalThEn.exe" "/win32manifest:$projectRoot\windows\app.manifest" "/win32icon:$iconPath" @sources
 if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
-foreach ($name in @('speech_worker.py','typhoon.py','assets-lightweight.json','assets.json','requirements.txt','THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('speech_worker.py','typhoon.py','assets-lightweight.json','assets.json','requirements.txt','THIRD-PARTY-NOTICES.md','START-HERE.txt')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "windows\$name") -Destination $OutputDirectory -Force
 }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $OutputDirectory 'README.md') -Force

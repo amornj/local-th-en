@@ -141,6 +141,7 @@ namespace LocalThEn {
             toggleMenu = new ToolStripMenuItem("Pause Local TH-EN", null, delegate { SetEnabled(!enabled); }); menu.Items.Add(toggleMenu);
             menu.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
             tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = true, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
+            keyboard.Configure(settings);
             keyboard.Changed += delegate(DictationMode mode, bool down) {
                 if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
                     if (down && enabled && !settingsOpen) StartRecording(true, mode);
@@ -225,7 +226,7 @@ namespace LocalThEn {
             settingsOpen = true; keyboard.Enabled = false;
             int previousThreads = settings.CpuThreads;
             using (var dialog = new SettingsForm(settings)) {
-                dialog.ShowDialog(this); settingsOpen = false;
+                dialog.ShowDialog(this); keyboard.Configure(settings); settingsOpen = false;
                 if (dialog.Saved && previousThreads != settings.CpuThreads) { cleanup.Stop(); await InitializeSpeech(); }
             }
             RefreshState();
@@ -267,7 +268,7 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold Right Alt: Thai · Right Ctrl: English · Caps Lock: Auto\nRelease to insert at the cursor. Pause briefly when switching languages.";
+            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + ": Thai · " + Hotkeys.Name(settings.EnglishHotkey) + ": English · " + Hotkeys.Name(settings.AutoHotkey) + ": Auto\nRelease to insert. Change shortcuts in Settings.";
             if (!recording) status.Text = loading ? "Loading speech and cleanup on CPU…" : busy ? "Finalizing transcript…" : !ready ? "Setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;
