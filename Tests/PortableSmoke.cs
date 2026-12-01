@@ -21,7 +21,7 @@ namespace LocalThEn {
                 ModelWeights.Validate(settings.ModelPath);
                 bool reuse = args.Contains("--reuse-qwen");
                 await Task.WhenAll(speech.Load(settings), reuse ? cleanup.Check(System.Threading.CancellationToken.None) : cleanup.EnsureReady(System.Threading.CancellationToken.None));
-                foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English, DictationMode.Auto }) {
+                foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English }) {
                 if (!speech.Ready || (await speech.Transcribe(new byte[32000], mode)).text != "") throw new Exception("CPU load/silence check failed.");
                 speech.BeginCapture(mode);
                 for (int i = 0; i < 10; i++) speech.AddAudio(new byte[3200]);
@@ -36,13 +36,13 @@ namespace LocalThEn {
                 string fixture = args.FirstOrDefault(a => a != "--reuse-qwen");
                 if (fixture != null) {
                     byte[] pcm = File.ReadAllBytes(fixture);
-                    SpeechResult fixtureResult = await speech.Transcribe(pcm, DictationMode.Auto);
+                    SpeechResult fixtureResult = await speech.Transcribe(pcm, DictationMode.English);
                     string text = await fixtureResult.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None));
                     Array.Clear(pcm, 0, pcm.Length);
                     if (String.IsNullOrWhiteSpace(text)) throw new Exception("Speech fixture returned no text.");
                     Console.WriteLine("FIXTURE: " + text);
                 }
-                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), all three modes, silence, streaming, repeated captures, Qwen cleanup.");
+                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, Qwen cleanup.");
             }
         }
     }

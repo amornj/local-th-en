@@ -7,11 +7,12 @@ LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 DEFAULT SHORTCUTS
 Right Alt  — Thai (Typhoon Nemotron 0.6B INT8)
 Right Ctrl — English (Whisper recognition + Qwen2.5 0.5B cleanup)
-Caps Lock  — Automatic Thai + English
 
 Open Settings to change each shortcut. Use a different key for each mode.
 Save applies your shortcuts immediately and remembers them at the next launch.
-A brief pause when switching languages helps automatic detection.
+Choose the Thai or English shortcut for each recording.
+Caps Lock works normally unless you assign it to Thai or English.
+CPU inference is fixed at 2 threads; no adjustment is required.
 
 ALL MODELS AND RUNTIMES ARE INCLUDED
 No separate model download, Python installation, Ollama, account or API key.

@@ -185,7 +185,7 @@ namespace LocalThEn {
             } finally { listener.Stop(); }
             var start = new ProcessStartInfo(settings.ServerPath,
                 "-m " + Quote(settings.ModelPath) + " --host 127.0.0.1 --port " + serverPort + " --alias " + Settings.CleanupModelId +
-                " -c 4096 -np 1 -ngl 0 -t " + settings.CpuThreads + " --jinja --sleep-idle-seconds -1 --no-agent --no-webui --log-disable");
+                " -c 4096 -np 1 -ngl 0 -t " + Settings.CpuThreads + " -tb " + Settings.CpuThreads + " --jinja --sleep-idle-seconds -1 --no-agent --no-webui --log-disable");
             start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardOutput = true; start.RedirectStandardError = true;
             start.WorkingDirectory = Path.GetDirectoryName(settings.ServerPath);

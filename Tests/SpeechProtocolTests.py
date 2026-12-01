@@ -17,13 +17,14 @@ def main():
         requests.append(request)
         expected.append((key, value))
 
-    for mode in ("th", "en", "auto", "th", "auto"):
+    for mode in ("th", "en", "th", "en"):
         add({"op": "transcribe", "mode": mode, "pcm": silence}, "text", "")
         add({"op": "start", "mode": mode}, "started", True)
         add({"op": "audio", "pcm": frame}, "partial", "")
         add({"op": "finish"}, "text", "")
     for request in ({"op": "finish"}, {"op": "audio", "pcm": frame}, {"op": "unknown"},
-                    {"op": "start", "mode": "unsupported"}, {"pcm": "not PCM!"},
+                    {"op": "start", "mode": "unsupported"}, {"op": "start", "mode": "auto"},
+                    {"op": "transcribe", "mode": "auto", "pcm": silence}, {"pcm": "not PCM!"},
                     {"pcm": base64.b64encode(b"x").decode("ascii")}):
         add(request, "error")
         add({"pcm": silence}, "text", "")
@@ -37,10 +38,10 @@ def main():
         raise RuntimeError(process.stderr + process.stdout)
     messages = [json.loads(line) for line in process.stdout.splitlines()]
     assert len(messages) == len(requests) + 1, (messages, process.stderr)
-    assert messages[0]["ready"] and messages[0]["provider"] == "cpu" and messages[0]["languages"] == ["th", "en"]
+    assert messages[0]["ready"] and messages[0]["provider"] == "cpu" and messages[0]["languages"] == ["th", "en"] and messages[0]["threads"] == 2
     for response, (key, value) in zip(messages[1:], expected):
         assert key in response and (value is None or response[key] == value), (key, value, response, process.stderr)
-    print(f"PASS: {len(requests)} real worker requests; CPU Thai + English load, UTF-8 BOM, all modes, streaming, silence, malformed input, cancellation, recovery.")
+    print(f"PASS: {len(requests)} real worker requests; CPU Thai + English load, UTF-8 BOM, explicit modes, removed automatic mode rejected, two fixed threads, streaming, silence, malformed input, cancellation, recovery.")
 
 
 if __name__ == "__main__":

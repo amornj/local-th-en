@@ -98,7 +98,7 @@ namespace LocalThEn {
             var control = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 18, 0, 14) };
             control.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142)); control.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             mic = new MicButton { Name = "microphone" };
-            mic.Click += delegate { if (recorder.Recording) FinishRecording(); else StartRecording(false, settings.PreviewMode == "th" ? DictationMode.Thai : settings.PreviewMode == "en" ? DictationMode.English : DictationMode.Auto); }; control.Controls.Add(mic, 0, 0);
+            mic.Click += delegate { if (recorder.Recording) FinishRecording(); else StartRecording(false, settings.PreviewMode == "en" ? DictationMode.English : DictationMode.Thai); }; control.Controls.Add(mic, 0, 0);
             var controlText = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 12, 0, 0) };
             headline = new Label { Name = "headline", AutoSize = true, Font = new Font("Segoe UI", 24), Margin = new Padding(0, 0, 0, 10) };
             hint = new Label { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(620, 0), Margin = new Padding(0, 0, 0, 8) };
@@ -201,7 +201,7 @@ namespace LocalThEn {
                 if (exiting) return;
                 if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
                 output.Text = text; outputLabel.Text = "CLEANED TEXT";
-                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (result.language == "auto" ? "Thai + English" : result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
+                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
                 if (destination != null) {
                     TextDestination target = destination; destination = null;
                     try {
@@ -221,13 +221,11 @@ namespace LocalThEn {
             try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; }
         }
-        private async void OpenSettings(object sender, EventArgs args) {
+        private void OpenSettings(object sender, EventArgs args) {
             if (busy || recorder.Recording || loading || testing) return;
             settingsOpen = true; keyboard.Enabled = false;
-            int previousThreads = settings.CpuThreads;
             using (var dialog = new SettingsForm(settings)) {
                 dialog.ShowDialog(this); keyboard.Configure(settings); settingsOpen = false;
-                if (dialog.Saved && previousThreads != settings.CpuThreads) { cleanup.Stop(); await InitializeSpeech(); }
             }
             RefreshState();
         }
@@ -235,9 +233,9 @@ namespace LocalThEn {
             if (busy || recorder.Recording || testing || !speech.Ready) return;
             testing = true; error.Text = "Testing CPU speech recognition with a fixed silence fixture…"; RefreshState();
             try {
-                foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English, DictationMode.Auto })
+                foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: Thai, English and automatic modes ready on CPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: Thai and English ready on CPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -268,7 +266,7 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + ": Thai · " + Hotkeys.Name(settings.EnglishHotkey) + ": English · " + Hotkeys.Name(settings.AutoHotkey) + ": Auto\nRelease to insert. Change shortcuts in Settings.";
+            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + ": Thai · " + Hotkeys.Name(settings.EnglishHotkey) + ": English\nRelease to insert. Change shortcuts in Settings.";
             if (!recording) status.Text = loading ? "Loading speech and cleanup on CPU…" : busy ? "Finalizing transcript…" : !ready ? "Setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;

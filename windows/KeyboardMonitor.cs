@@ -7,7 +7,7 @@ using System.Linq;
 using System.Windows.Forms;
 
 namespace LocalThEn {
-    public enum DictationMode { Thai, English, Auto }
+    public enum DictationMode { Thai, English }
     internal static class Hotkeys {
         internal static readonly int[] Choices = new[] { 0xA5, 0xA3, 0xA1, 0xA4, 0xA2, 0xA0, 0x14 }
             .Concat(Enumerable.Range(0x70, 24)).Concat(new[] { 0x13, 0x91, 0x2D }).ToArray();
@@ -19,12 +19,11 @@ namespace LocalThEn {
                 default: return ((Keys)key).ToString();
             }
         }
-        internal static bool Valid(int thai, int english, int automatic) {
-            return Choices.Contains(thai) && Choices.Contains(english) && Choices.Contains(automatic) &&
-                thai != english && thai != automatic && english != automatic;
+        internal static bool Valid(int thai, int english) {
+            return Choices.Contains(thai) && Choices.Contains(english) && thai != english;
         }
-        internal static void Validate(int thai, int english, int automatic) {
-            if (!Valid(thai, english, automatic)) throw new InvalidOperationException("Choose a different supported key for Thai, English and automatic mode.");
+        internal static void Validate(int thai, int english) {
+            if (!Valid(thai, english)) throw new InvalidOperationException("Choose a different supported key for Thai and English.");
         }
     }
     internal sealed class DictationKeys {
@@ -32,10 +31,10 @@ namespace LocalThEn {
         private Dictionary<int, DictationMode> bindings;
         private int owner;
         internal event Action<DictationMode, bool> Changed;
-        internal DictationKeys() { Configure(0xA5, 0xA3, 0x14); }
-        internal void Configure(int thai, int english, int automatic) {
-            Hotkeys.Validate(thai, english, automatic);
-            bindings = new Dictionary<int, DictationMode> { { thai, DictationMode.Thai }, { english, DictationMode.English }, { automatic, DictationMode.Auto } };
+        internal DictationKeys() { Configure(0xA5, 0xA3); }
+        internal void Configure(int thai, int english) {
+            Hotkeys.Validate(thai, english);
+            bindings = new Dictionary<int, DictationMode> { { thai, DictationMode.Thai }, { english, DictationMode.English } };
         }
         internal bool Handle(int key, bool down, bool enabled) {
             DictationMode mode;
@@ -68,7 +67,7 @@ namespace LocalThEn {
             callback = OnKey;
             keys.Changed += delegate(DictationMode mode, bool down) { if (Changed != null) Changed(mode, down); };
         }
-        public void Configure(Settings settings) { keys.Configure(settings.ThaiHotkey, settings.EnglishHotkey, settings.AutoHotkey); }
+        public void Configure(Settings settings) { keys.Configure(settings.ThaiHotkey, settings.EnglishHotkey); }
         public void Start() {
             if (hook != IntPtr.Zero) return;
             using (Process process = Process.GetCurrentProcess())

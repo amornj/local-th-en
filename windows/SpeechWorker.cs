@@ -57,7 +57,7 @@ namespace LocalThEn {
             bool isolated = Directory.GetFiles(Path.GetDirectoryName(settings.PythonPath), "python*._pth").Length > 0;
             var start = new ProcessStartInfo(settings.PythonPath,
                 (isolated ? "-I -B -u " : "-B -u ") + Quote(script) + " " + Quote(settings.SpeechModelPath) + " " + Quote(settings.EnglishModelPath) +
-                " --threads " + settings.CpuThreads + (diagnostics ? " --diagnostics" : ""));
+                (diagnostics ? " --diagnostics" : ""));
             start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
             start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
@@ -77,7 +77,13 @@ namespace LocalThEn {
             } catch { Dispose(); throw; }
         }
         private SpeechResult Result(Dictionary<string, object> data) { return json.Deserialize<SpeechResult>(json.Serialize(data)); }
-        private static string ModeName(DictationMode mode) { return mode == DictationMode.Thai ? "th" : mode == DictationMode.English ? "en" : "auto"; }
+        private static string ModeName(DictationMode mode) {
+            switch (mode) {
+                case DictationMode.Thai: return "th";
+                case DictationMode.English: return "en";
+                default: throw new ArgumentOutOfRangeException("mode");
+            }
+        }
         public void BeginCapture(DictationMode mode) {
             lock (sync) {
                 if (!Ready || capture != null) throw new InvalidOperationException("Speech is still processing. Try again in a moment.");
@@ -97,7 +103,7 @@ namespace LocalThEn {
                         }
                         if (overflow) {
                             await Send(new { op = "cancel" }).ConfigureAwait(false);
-                            throw new InvalidOperationException("Speech could not keep up with the microphone. Try more CPU threads in Settings and record again.");
+                            throw new InvalidOperationException("Speech could not keep up with the microphone. Close other demanding apps and record again.");
                         }
                         var result = await Send(new { op = "finish" }).ConfigureAwait(false);
                         text = Result(result);
