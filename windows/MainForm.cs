@@ -1,0 +1,303 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Threading.Tasks;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace LocalThEn {
+    public static class Theme {
+        public static readonly Color Paper = Color.FromArgb(246, 245, 240);
+        public static readonly Color Ink = Color.FromArgb(35, 55, 51);
+        public static readonly Color Muted = Color.FromArgb(109, 121, 116);
+        public static readonly Color Accent = Color.FromArgb(180, 74, 42);
+        public static readonly Color Line = Color.FromArgb(219, 223, 215);
+        public static readonly Color Ready = Color.FromArgb(36, 113, 88);
+        public static readonly Color ReadySurface = Color.FromArgb(229, 242, 233);
+        public static Button Button(string text) {
+            return new Button { Text = text, AutoSize = true, MinimumSize = new Size(96, 34), FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White, ForeColor = Ink, Cursor = Cursors.Hand,
+                FlatAppearance = { BorderColor = Line, BorderSize = 1 }, Padding = new Padding(8, 3, 8, 3) };
+        }
+    }
+    public sealed class MicButton : Button {
+        public bool Recording;
+        public float Level;
+        public MicButton() {
+            FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; Size = new Size(116, 116);
+            Cursor = Cursors.Hand; AccessibleName = "Start or stop preview recording";
+        }
+        protected override void OnPaint(PaintEventArgs e) {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; e.Graphics.Clear(Theme.Paper);
+            int outer = Recording ? (int)(103 + 10 * Level) : 103;
+            if (Recording) using (var halo = new SolidBrush(Color.FromArgb(239, 218, 205)))
+                e.Graphics.FillEllipse(halo, (Width - outer) / 2, (Height - outer) / 2, outer, outer);
+            using (var brush = new SolidBrush(Enabled ? (Recording ? Theme.Accent : Theme.Ink) : Theme.Muted))
+                e.Graphics.FillEllipse(brush, 13, 13, 90, 90);
+            using (var pen = new Pen(Color.White, 3)) {
+                if (Recording) e.Graphics.FillRectangle(Brushes.White, 47, 47, 22, 22);
+                else {
+                    e.Graphics.DrawEllipse(pen, 51, 37, 14, 28);
+                    e.Graphics.DrawArc(pen, 43, 45, 30, 29, 0, 180);
+                    e.Graphics.DrawLine(pen, 58, 74, 58, 81); e.Graphics.DrawLine(pen, 49, 81, 67, 81);
+                }
+            }
+        }
+    }
+    public sealed class MainForm : Form {
+        private readonly Settings settings;
+        private readonly SpeechWorker speech = new SpeechWorker();
+        private readonly LocalModel cleanup;
+        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        private bool cleanupReady;
+        private DictationMode recordingMode;
+        private readonly AudioRecorder recorder = new AudioRecorder();
+        private readonly KeyboardMonitor keyboard = new KeyboardMonitor();
+        private readonly Label headline, hint, status, error, detail, outputLabel, emptyState, modelStatus;
+        private readonly TextBox output;
+        private readonly Button activate, retrySetup, settingsButton, clearButton, copyButton, toolsButton;
+        private readonly ToolStripMenuItem toggleMenu, testTypingMenu, testSpeechMenu, reloadMenu;
+        private readonly MicButton mic;
+        private readonly NotifyIcon tray;
+        private readonly Icon idleIcon, recordingIcon, processingIcon, insertedIcon;
+        private readonly System.Windows.Forms.Timer timer;
+        private bool enabled = true, loading = true, busy, fromShortcut, exiting, settingsOpen, testing, balloonShown;
+        private string keyboardError;
+        private DateTime recordStart, indicatorUntil;
+        private TextDestination destination;
+        private int focusTick;
+
+        public MainForm(Settings settings) {
+            this.settings = settings;
+            cleanup = new LocalModel(settings);
+            Text = "Local TH-EN"; BackColor = Theme.Paper; ForeColor = Theme.Ink;
+            Font = new Font("Segoe UI", 10); ClientSize = new Size(920, 660); MinimumSize = new Size(800, 600);
+            AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
+            idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Theme.Accent);
+            processingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51)); insertedIcon = AppIcon.Create(Theme.Ready);
+            Icon = idleIcon;
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(40, 28, 40, 22), ColumnCount = 1, RowCount = 8 };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            foreach (int height in new[] { 56, 190, 1, 56 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32)); Controls.Add(layout);
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4 };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
+            header.Controls.Add(new Label { Text = "Local TH-EN", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
+            header.Controls.Add(new Label { Text = "●  CPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
+            settingsButton = Theme.Button("Settings"); settingsButton.MinimumSize = new Size(85, 34); settingsButton.Click += OpenSettings;
+            header.Controls.Add(settingsButton, 2, 0);
+            activate = Theme.Button("●  On"); activate.Name = "dictationToggle"; activate.Click += delegate { SetEnabled(!enabled); };
+            header.Controls.Add(activate, 3, 0); layout.Controls.Add(header, 0, 0);
+            var control = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 18, 0, 14) };
+            control.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142)); control.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            mic = new MicButton { Name = "microphone" };
+            mic.Click += delegate { if (recorder.Recording) FinishRecording(); else StartRecording(false, settings.PreviewMode == "th" ? DictationMode.Thai : settings.PreviewMode == "en" ? DictationMode.English : DictationMode.Auto); }; control.Controls.Add(mic, 0, 0);
+            var controlText = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 12, 0, 0) };
+            headline = new Label { Name = "headline", AutoSize = true, Font = new Font("Segoe UI", 24), Margin = new Padding(0, 0, 0, 10) };
+            hint = new Label { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(620, 0), Margin = new Padding(0, 0, 0, 8) };
+            status = new Label { Name = "status", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9) };
+            controlText.Controls.AddRange(new Control[] { headline, hint, status }); control.Controls.Add(controlText, 1, 0);
+            layout.Controls.Add(control, 0, 1); layout.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Theme.Line }, 0, 2);
+            var tools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(0, 8, 0, 0) };
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
+            outputLabel = new Label { Text = "CLEANED TEXT", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9, FontStyle.Bold), Anchor = AnchorStyles.Left };
+            tools.Controls.Add(outputLabel, 0, 0);
+            clearButton = Theme.Button("Clear"); clearButton.Click += delegate {
+                if (!busy && !recorder.Recording) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; destination = null; error.Text = ""; }
+            }; tools.Controls.Add(clearButton, 1, 0);
+            copyButton = Theme.Button("Copy text"); copyButton.Click += delegate { CopyText(); }; tools.Controls.Add(copyButton, 2, 0); layout.Controls.Add(tools, 0, 3);
+            var workspace = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(24), Margin = new Padding(0, 0, 0, 12) };
+            output = new TextBox { Name = "output", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.None, BackColor = Color.White, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 19) };
+            emptyState = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted,
+                Font = new Font("Leelawadee UI", 14), Text = "ข้อความของคุณจะแสดงที่นี่\n\nHold your shortcut in another app,\nor click the microphone for a preview." };
+            workspace.Controls.Add(output); workspace.Controls.Add(emptyState); layout.Controls.Add(workspace, 0, 4);
+            error = new Label { Name = "error", Dock = DockStyle.Fill, AutoSize = true, ForeColor = Theme.Accent, MaximumSize = new Size(840, 0), Padding = new Padding(0, 4, 0, 12) };
+            error.TextChanged += delegate { error.Visible = error.Text.Length > 0; }; layout.Controls.Add(error, 0, 5);
+            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            modelStatus = new Label { Name = "modelStatus", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, ForeColor = Theme.Muted };
+            retrySetup = Theme.Button("Retry setup"); retrySetup.Name = "retrySetup"; retrySetup.Click += async delegate { await InitializeSpeech(); };
+            toolsButton = Theme.Button("Tools"); var diagnostics = new ContextMenuStrip();
+            testTypingMenu = new ToolStripMenuItem("Test typing…", null, TestTyping);
+            testSpeechMenu = new ToolStripMenuItem("Test speech worker", null, TestSpeech);
+            reloadMenu = new ToolStripMenuItem("Reload models", null, async delegate { await InitializeSpeech(); });
+            diagnostics.Items.AddRange(new ToolStripItem[] { testTypingMenu, testSpeechMenu, reloadMenu, new ToolStripSeparator() });
+            diagnostics.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
+            toolsButton.Click += delegate { diagnostics.Show(toolsButton, new Point(0, toolsButton.Height)); };
+            footer.Controls.Add(modelStatus, 0, 0); footer.Controls.Add(retrySetup, 1, 0); footer.Controls.Add(toolsButton, 2, 0); layout.Controls.Add(footer, 0, 6);
+            detail = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9), Padding = new Padding(0, 7, 0, 0), AutoEllipsis = true };
+            layout.Controls.Add(detail, 0, 7);
+            var menu = new ContextMenuStrip(); menu.Items.Add("Open Local TH-EN", null, delegate { Restore(); });
+            toggleMenu = new ToolStripMenuItem("Pause Local TH-EN", null, delegate { SetEnabled(!enabled); }); menu.Items.Add(toggleMenu);
+            menu.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
+            tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = true, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
+            keyboard.Changed += delegate(DictationMode mode, bool down) {
+                if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
+                    if (down && enabled && !settingsOpen) StartRecording(true, mode);
+                    else if (!down && recorder.Recording && fromShortcut && recordingMode == mode) FinishRecording();
+                });
+            };
+            recorder.DataAvailable += speech.AddAudio;
+            speech.Partial += delegate(string text) {
+                if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
+                    if (!exiting && recorder.Recording && output.Text != text) { output.Text = text; outputLabel.Text = "LIVE PREVIEW"; }
+                });
+            };
+            try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
+            timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; timer.Start();
+            Shown += async delegate { await InitializeSpeech(); }; FormClosing += HandleClosing;
+            output.TextChanged += delegate { RefreshState(); }; RefreshState();
+        }
+        private void SetEnabled(bool value) { if (recorder.Recording && !value) FinishRecording(); enabled = value; RefreshState(); }
+        private async Task InitializeSpeech() {
+            if (busy || recorder.Recording || testing || exiting) return;
+            loading = true; error.Text = ""; RefreshState();
+            try {
+                cleanupReady = false;
+                await Task.WhenAll(speech.Load(settings), cleanup.EnsureReady(lifetime.Token));
+                cleanupReady = true;
+            }
+            catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+            finally { loading = false; if (!exiting) { if (keyboardError != null) error.Text = keyboardError; RefreshState(); } }
+        }
+        private async void StartRecording(bool shortcut, DictationMode mode) {
+            if (busy || loading || recorder.Recording || testing || settingsOpen || exiting) return;
+            if (!speech.Ready || !cleanupReady) { error.Text = "Models need setup. Check Settings, then choose Retry setup."; return; }
+            bool failed = false;
+            try {
+                destination = shortcut && settings.AutoInsert ? TextInsertion.Capture() : null;
+                recordingMode = mode; speech.BeginCapture(mode); recorder.Start(settings.Microphone);
+                fromShortcut = shortcut; recordStart = DateTime.UtcNow; indicatorUntil = DateTime.MinValue;
+                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = ""; RefreshState();
+            } catch (Exception ex) {
+                destination = null; busy = true; error.Text = ex.Message; RefreshState();
+                failed = true;
+            }
+            if (failed) { await speech.CancelCapture(); busy = false; if (!exiting) RefreshState(); }
+        }
+        private async void FinishRecording() {
+            if (!recorder.Recording || busy) return;
+            byte[] pcm = recorder.Stop(); Array.Clear(pcm, 0, pcm.Length);
+            busy = true; RefreshState(); var clock = Stopwatch.StartNew();
+            try {
+                SpeechResult result = await speech.FinishCapture();
+                if (exiting) return;
+                output.Text = result.text;
+                outputLabel.Text = "UNCLEANED TRANSCRIPT";
+                string text;
+                try { text = await result.Clean(s => cleanup.Clean(s, lifetime.Token)); }
+                catch { cleanupReady = false; throw; }
+                if (exiting) return;
+                if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
+                output.Text = text; outputLabel.Text = "CLEANED TEXT";
+                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (result.language == "auto" ? "Thai + English" : result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
+                if (destination != null) {
+                    TextDestination target = destination; destination = null;
+                    try {
+                        bool confirmed = await TextInsertion.Insert(text, target);
+                        if (exiting) return;
+                        if (confirmed) { error.Text = ""; outputLabel.Text = "CLEANED TEXT  ·  INSERTED ✓"; indicatorUntil = DateTime.UtcNow.AddSeconds(4); }
+                        else error.Text = "Text sent. Check the destination before trying again; this editor did not confirm the result.";
+                    } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+                }
+                if (settings.AutoCopy) CopyText();
+            } catch (Exception ex) {
+                if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "UNCLEANED TRANSCRIPT · Copy or record again"; }
+            } finally { destination = null; busy = false; if (!exiting) RefreshState(); }
+        }
+        private void CopyText() {
+            if (output.TextLength == 0) return;
+            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; }
+            catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; }
+        }
+        private async void OpenSettings(object sender, EventArgs args) {
+            if (busy || recorder.Recording || loading || testing) return;
+            settingsOpen = true; keyboard.Enabled = false;
+            int previousThreads = settings.CpuThreads;
+            using (var dialog = new SettingsForm(settings)) {
+                dialog.ShowDialog(this); settingsOpen = false;
+                if (dialog.Saved && previousThreads != settings.CpuThreads) { cleanup.Stop(); await InitializeSpeech(); }
+            }
+            RefreshState();
+        }
+        private async void TestSpeech(object sender, EventArgs args) {
+            if (busy || recorder.Recording || testing || !speech.Ready) return;
+            testing = true; error.Text = "Testing CPU speech recognition with a fixed silence fixture…"; RefreshState();
+            try {
+                foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English, DictationMode.Auto })
+                    if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
+                if (!exiting) error.Text = "Speech worker passed: Thai, English and automatic modes ready on CPU; silence rejected.";
+            } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+            finally { testing = false; if (!exiting) RefreshState(); }
+        }
+        private async void TestTyping(object sender, EventArgs args) {
+            if (busy || recorder.Recording || testing) return;
+            testing = true; RefreshState();
+            try {
+                for (int i = 5; i > 0; i--) { error.Text = "Typing test in " + i + " s. Click an empty text field in another app. Quit Local TH-EN to cancel."; await Task.Delay(1000); if (exiting) return; }
+                var target = TextInsertion.Capture();
+                if (target == null) throw new InvalidOperationException("Click an editable text field before the test ends.");
+                bool result = await TextInsertion.Insert("ทดสอบการพิมพ์ภาษาไทย", target);
+                if (!exiting) error.Text = result ? "Thai typing confirmed in the destination field." : "Test sent. Check the destination field.";
+            } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+            finally { testing = false; if (!exiting) RefreshState(); }
+        }
+        private void Tick(object sender, EventArgs args) {
+            if (recorder.Recording) {
+                mic.Level = recorder.Level; mic.Invalidate(); TimeSpan elapsed = DateTime.UtcNow - recordStart;
+                status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  Recognizing on CPU", (int)elapsed.TotalMinutes, elapsed.Seconds);
+                if (elapsed.TotalSeconds >= 120) FinishRecording();
+            }
+            if (destination != null && ++focusTick % 3 == 0 && !TextInsertion.StillFocused(destination)) {
+                destination = null; error.Text = "The destination changed. The result will stay here for you to copy.";
+            }
+            if (indicatorUntil != DateTime.MinValue && DateTime.UtcNow >= indicatorUntil) { indicatorUntil = DateTime.MinValue; outputLabel.Text = "CLEANED TEXT"; RefreshState(); }
+        }
+        private void RefreshState() {
+            if (exiting || IsDisposed) return;
+            bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
+            headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
+            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold Right Alt: Thai · Right Ctrl: English · Caps Lock: Auto\nRelease to insert at the cursor. Pause briefly when switching languages.";
+            if (!recording) status.Text = loading ? "Loading speech and cleanup on CPU…" : busy ? "Finalizing transcript…" : !ready ? "Setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
+            status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
+            keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;
+            mic.Enabled = recording || (!busy && ready && !testing); mic.Recording = recording; mic.Invalidate();
+            activate.Text = enabled ? "●  On" : "Resume"; activate.AccessibleName = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
+            activate.ForeColor = enabled ? Theme.Ready : Theme.Ink; activate.BackColor = enabled ? Theme.ReadySurface : Color.White;
+            toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
+            settingsButton.Enabled = !busy && !recording && !loading && !testing;
+            retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
+            modelStatus.Text = loading ? "Typhoon + Whisper + Qwen · Loading…" : ready ? "Typhoon INT8 + Whisper + Qwen 2.5 0.5B · CPU · All loaded" : "Models need setup";
+            modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
+            copyButton.Enabled = output.TextLength > 0 && !recording && !busy;
+            clearButton.Enabled = output.TextLength > 0 && !recording && !busy;
+            emptyState.Visible = output.TextLength == 0; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;
+            testTypingMenu.Enabled = !busy && !recording && !testing && !loading;
+            testSpeechMenu.Enabled = testTypingMenu.Enabled && ready; reloadMenu.Enabled = testTypingMenu.Enabled;
+            toolsButton.Enabled = !busy && !recording && !testing;
+            tray.Icon = recording ? recordingIcon : busy || loading ? processingIcon : indicatorUntil > DateTime.UtcNow ? insertedIcon : idleIcon;
+            tray.Text = recording ? "Local TH-EN · Listening" : loading ? "Local TH-EN · Loading" : busy ? "Local TH-EN · Processing" : !ready ? "Local TH-EN · Setup needed" : "Local TH-EN · " + (enabled ? "Ready" : "Paused");
+            if (!busy && !recording && !detail.Text.StartsWith("Finished")) detail.Text = "On this PC  ·  Audio stays in memory  ·  Close to keep Local TH-EN in the tray";
+        }
+        private void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+        private void HandleClosing(object sender, FormClosingEventArgs args) {
+            if (!exiting && args.CloseReason == CloseReason.UserClosing) {
+                args.Cancel = true; Hide();
+                if (!balloonShown) { tray.ShowBalloonTip(2500, "Local TH-EN is in the tray", "Your shortcut stays available. Right-click the tray icon to quit.", ToolTipIcon.Info); balloonShown = true; }
+                return;
+            }
+            exiting = true; lifetime.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
+            tray.Visible = false; tray.Dispose(); idleIcon.Dispose(); recordingIcon.Dispose(); processingIcon.Dispose(); insertedIcon.Dispose();
+        }
+    }
+}

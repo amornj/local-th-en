@@ -1,0 +1,14 @@
+{
+  "repo": "ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8",
+  "revision": "e25c2ea82cd1c87e610c243d62a2786811ae00e8",
+  "upstream": "typhoon-ai/typhoon-asr-streaming-nemotron-0.6b",
+  "files": {
+    "encoder.int8.onnx": {"bytes": 657573660, "sha256": "b4289839619253d60b758105fa1e38025829c80439a41019ee396f65651b3717"},
+    "decoder.int8.onnx": {"bytes": 16288794, "sha256": "2cb9826010b98d99adc201eb69646c12bc0f6020a53ab3b70e9335ed2262da78"},
+    "joiner.int8.onnx": {"bytes": 10823352, "sha256": "969393fcebe70a41cab9606388d5ec28733a05cf6ee6456573e267a5c26577e9"},
+    "tokens.txt": {"bytes": 169681, "sha256": "70300c69129e0e67469d25fd8c39a486f342439be3a56eb62f656c32a26e21c4"},
+    "LICENSE": {"bytes": 2619, "git_blob": "e9e21ba41e5e3ef226a28593fa8c0ae5c72e7295"},
+    "nvidia/NOTICES.txt": {"bytes": 63227, "git_blob": "6890ad80acd43c84e880bf6def22e1aca49acda9"},
+    "README.md": {"bytes": 2440, "git_blob": "7e322f57a62a3237899f61bc75c0ed20552472a2"}
+  }
+}
