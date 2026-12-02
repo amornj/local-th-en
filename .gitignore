@@ -5,3 +5,7 @@ models/
 tools/
 __pycache__/
 *.pyc
+.venv-macos/
+*.spec
+.DS_Store
+graphify-out/

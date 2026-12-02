@@ -1,6 +1,42 @@
-# Local TH-EN for Windows
+# Local TH-EN for Windows and macOS
 
 One offline app for Thai and English dictation. Adapted from [Local Thai](https://github.com/amornj/local-thai) and [Local Wispr Windows](https://github.com/amornj/local-wispr-window).
+
+## macOS
+
+Complete offline app downloads (macOS 14 or later):
+
+- **[Apple Silicon — M1 or newer](https://github.com/amornj/local-th-en/releases/download/v1.2.0-macos/LocalThEn-macOS-arm64.zip)**
+- **[Intel Mac](https://github.com/amornj/local-th-en/releases/download/v1.2.0-macos/LocalThEn-macOS-x86_64.zip)**
+
+Extract the ZIP, drag **Local TH-EN.app** into Applications, and open it. Enable **Microphone** and **Accessibility** using the app's buttons, then wait for **Ready when you are**. All speech models, English cleanup and private runtimes are inside the app; no Python, Ollama, account, API key or internet connection is needed to run it.
+
+| Hold to speak on macOS | Language |
+| --- | --- |
+| **Right Command (⌘)** | **Thai**, Typhoon Nemotron INT8 and Thai Unicode normalization |
+| **Right Option (⌥)** | **English**, Whisper tiny INT8 followed by Qwen2.5 0.5B cleanup |
+
+Click a text field, hold the corresponding key, speak, and release the same key. Left Command and left Option remain available. The selected right keys are reserved while dictation is enabled. Pause restores their normal use and keeps the models resident. Overlapping keys cannot switch the language of an active recording. The Record buttons provide previews; recordings stop after two minutes.
+
+Completed text is copied by default. Automatic insertion uses macOS Accessibility and requires the original app, text field, text, selection and cursor to remain unchanged; password fields are excluded. If an editor does not expose a writable Accessibility field, press **⌘V**. Incomplete English cleanup keeps the raw transcript for review and never inserts it automatically. Copying and insertion can be disabled independently.
+
+The menu bar dot is **yellow while recording**, **orange while processing**, and flashes **green for 0.5 seconds when completed text is ready**. Closing the window keeps the app in the menu bar. Choose **Quit Local TH-EN** to exit and unload models. Audio and transcripts stay in memory with no history; only the two preferences are saved in macOS defaults. CPU inference uses two threads per model and private pipes, with no listening port.
+
+The download is ad-hoc signed and **not Apple-notarized**. If macOS blocks first launch, attempt to open the app, then use **System Settings → Privacy & Security → Open Anyway** for this app. No system-wide security changes are needed. Release assets include SHA-256 checksums. See [macOS installation details](macos/START-HERE.txt).
+
+Build on a native Intel or Apple Silicon Mac with Apple Command Line Tools and [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv python install 3.12.12
+uv venv --managed-python --python 3.12.12 .venv-macos
+uv pip install --python .venv-macos/bin/python -r macos/requirements.txt
+.venv-macos/bin/python scripts/setup-macos.py
+.venv-macos/bin/python scripts/package-macos.py
+```
+
+The package script compiles the AppKit app, freezes a private Python worker, bundles checksum-pinned weights and third-party licenses, signs the app ad hoc, and verifies the shipped worker with both synthetic speech fixtures, silence, cleanup, cancellation and malformed-request recovery. Output: `dist/LocalThEn-macOS-<arch>.zip` and `.zip.sha256`. The manual **Build macOS offline apps** GitHub Actions workflow builds and verifies both architectures on native runners; it can upload to an existing draft release. Publishing that release is a separate step after both builds pass.
+
+## Windows
 
 **[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/latest/download/LocalThEn-Windows-x64.zip)**
 

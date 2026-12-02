@@ -1,0 +1,41 @@
+LOCAL TH-EN FOR macOS
+
+1. Drag Local TH-EN.app into Applications, then open it.
+2. Enable Microphone and Accessibility using the buttons in the app.
+   In System Settings > Privacy & Security > Accessibility, enable Local TH-EN.
+   The app detects permission changes automatically; reopen it if macOS asks.
+3. Wait for Ready when you are. All three models load from inside the app.
+4. Click a text field in another app.
+   Hold RIGHT COMMAND for Thai, speak, and release the key.
+   Hold RIGHT OPTION for English, speak, and release the key.
+
+Left Command and left Option remain available for normal shortcuts. Pause restores
+normal use of the right keys too. The first held dictation key owns the recording.
+Record buttons provide click-to-start/click-to-stop previews without insertion.
+Recordings stop after two minutes. English goes through Qwen punctuation/grammar
+cleanup; Thai uses Typhoon's original Unicode normalization.
+
+The menu bar dot is yellow while recording, orange while processing, and flashes
+green for half a second when completed text is ready. Completed text is copied by
+default. If automatic insertion is unavailable, press Command+V. Copy text works
+manually. Preferences can disable copying or insertion independently.
+
+Automatic insertion requires the same writable Accessibility text field, text,
+cursor and selection as when recording started. Password fields are excluded.
+Some browser/custom editors require pasting. Incomplete English cleanup is shown
+as the original transcript for review and is never inserted automatically.
+
+Closing the window leaves the app in the menu bar. Choose Quit Local TH-EN to exit
+and unload its models. Pause keeps models loaded. Audio stays in memory; no audio
+or transcript history is saved. Only two preferences are saved in macOS defaults.
+
+Choose the arm64 download for Apple Silicon (M1 or newer), or x86_64 for Intel.
+Requires macOS 14 or later. No Python, Ollama, account or internet is needed to run.
+
+This build is ad-hoc signed, not Apple-notarized. On first launch after downloading,
+macOS may block it. Try opening the app, then go to System Settings > Privacy &
+Security > Open Anyway and confirm. Do this only for the app downloaded from
+https://github.com/amornj/local-th-en/releases . No system-wide security changes
+are needed. SHA-256 checksum files are included in the release.
+
+Keep the app bundle intact. Third-party licenses are inside Contents/Resources.

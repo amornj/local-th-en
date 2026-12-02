@@ -1,0 +1,286 @@
+import AppKit
+import AVFoundation
+import ApplicationServices
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private var statusItem: NSStatusItem!
+    private var window: NSWindow!
+    private let statusLabel = NSTextField(labelWithString: "Loading bundled models…")
+    private let permissionLabel = NSTextField(wrappingLabelWithString: "")
+    private let transcript = NSTextView()
+    private let recordThai = NSButton(title: "Record Thai", target: nil, action: nil)
+    private let recordEnglish = NSButton(title: "Record English", target: nil, action: nil)
+    private let pauseButton = NSButton(title: "Pause", target: nil, action: nil)
+    private let copyPreference = NSButton(checkboxWithTitle: "Copy completed text to clipboard", target: nil, action: nil)
+    private let insertPreference = NSButton(checkboxWithTitle: "Insert into the original text field", target: nil, action: nil)
+    private let keyboard = KeyboardMonitor()
+    private let recorder = AudioRecorder()
+    private let speech = SpeechService()
+    private var permissionTimer: Timer?
+    private var captureTimer: Timer?
+    private var ready = false
+    private var paused = false
+    private var processing = false
+    private var recording: DictationMode?
+    private var destination: TextDestination?
+    private var usesShortcut = false
+    private var status = "Loading bundled models…"
+    private var color: NSColor = .secondaryLabelColor
+    private var flash: DispatchWorkItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // A second launch should reveal the existing app, never start duplicate models/hooks.
+        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.amornj.localthen")
+            .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
+            other.activate(options: []); NSApp.terminate(nil); return
+        }
+        UserDefaults.standard.register(defaults: ["autoCopy": true, "autoInsert": true])
+        makeMenu(); makeWindow()
+        keyboard.changed = { [weak self] mode, down in
+            // Return from the event tap before audio setup or Accessibility calls.
+            DispatchQueue.main.async {
+                if down { self?.begin(mode, insert: true) }
+                else if self?.recording == mode { self?.finish() }
+            }
+        }
+        keyboard.interrupted = { [weak self] in
+            DispatchQueue.main.async { self?.cancelRecording("Recording cancelled because keyboard monitoring was interrupted.") }
+        }
+        recorder.onAudio = { [weak speech] data in speech?.audio(data) }
+        recorder.onError = { [weak self] error in self?.cancelRecording(error) }
+        speech.onReady = { [weak self] in
+            guard let self else { return }; self.ready = true
+            self.setStatus(self.paused ? "Paused. Right Command and Right Option work normally." : "Ready when you are",
+                           color: self.paused ? .secondaryLabelColor : .systemBlue)
+            self.updatePermissions()
+        }
+        speech.onPartial = { [weak self] text in self?.transcript.string = text }
+        speech.onResult = { [weak self] response in self?.completed(response) }
+        speech.onError = { [weak self] error in
+            guard let self else { return }; self.recorder.stop(); self.captureTimer?.invalidate()
+            self.recording = nil; self.processing = false; self.ready = false; self.destination = nil
+            self.setStatus(error, color: .systemRed)
+        }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.updatePermissions() }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sleeping),
+            name: NSWorkspace.willSleepNotification, object: nil)
+        updatePermissions(); showWindow(); speech.load()
+    }
+
+    private func makeMenu() {
+        let mainMenu = NSMenu()
+        let appItem = NSMenuItem(); mainMenu.addItem(appItem)
+        let appMenu = NSMenu(); appItem.submenu = appMenu
+        appMenu.addItem(withTitle: "Show Local TH-EN", action: #selector(showWindow), keyEquivalent: "0").target = self
+        appMenu.addItem(withTitle: "Quit Local TH-EN", action: #selector(quit), keyEquivalent: "q").target = self
+        let editItem = NSMenuItem(); mainMenu.addItem(editItem)
+        let edit = NSMenu(title: "Edit"); editItem.submenu = edit
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        NSApp.mainMenu = mainMenu
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Local TH-EN", action: #selector(showWindow), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Hold Right ⌘ — Thai", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Hold Right ⌥ — English", action: nil, keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Pause / Resume", action: #selector(togglePause), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Reload models", action: #selector(reload), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show window", action: #selector(showWindow), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Local TH-EN", action: #selector(quit), keyEquivalent: "").target = self
+        statusItem.menu = menu
+        paintIcon()
+    }
+
+    private func makeWindow() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 690),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "Local TH-EN"; window.delegate = self
+        window.minSize = NSSize(width: 600, height: 670)
+        window.isReleasedWhenClosed = false; window.center()
+        guard let content = window.contentView else { return }
+        let title = NSTextField(labelWithString: "Your voice. Your Mac.")
+        title.font = .systemFont(ofSize: 27, weight: .semibold)
+        let subtitle = NSTextField(labelWithString: "Thai and English dictation, entirely offline.")
+        subtitle.textColor = .secondaryLabelColor
+        let shortcuts = NSTextField(labelWithString: "Hold Right ⌘ for Thai     ·     Hold Right ⌥ for English")
+        shortcuts.font = .systemFont(ofSize: 15, weight: .medium)
+        statusLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        statusLabel.lineBreakMode = .byWordWrapping; statusLabel.maximumNumberOfLines = 3
+        permissionLabel.font = .systemFont(ofSize: 12); permissionLabel.textColor = .secondaryLabelColor
+        let mic = NSButton(title: "Enable microphone", target: self, action: #selector(requestMicrophone))
+        let accessibility = NSButton(title: "Enable Accessibility", target: self, action: #selector(requestAccessibility))
+        recordThai.target = self; recordThai.action = #selector(previewThai)
+        recordEnglish.target = self; recordEnglish.action = #selector(previewEnglish)
+        pauseButton.target = self; pauseButton.action = #selector(togglePause)
+        let reloadButton = NSButton(title: "Reload models", target: self, action: #selector(reload))
+        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+        transcript.isEditable = false; transcript.isSelectable = true; transcript.isRichText = false
+        transcript.font = .systemFont(ofSize: 17)
+        transcript.textContainerInset = NSSize(width: 12, height: 12)
+        transcript.autoresizingMask = [.width]; transcript.isVerticallyResizable = true
+        transcript.textContainer?.widthTracksTextView = true
+        scroll.documentView = transcript
+        let copy = NSButton(title: "Copy text", target: self, action: #selector(copyText))
+        let clear = NSButton(title: "Clear", target: self, action: #selector(clearText))
+        for (button, key) in [(copyPreference, "autoCopy"), (insertPreference, "autoInsert")] {
+            button.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
+            button.target = self; button.action = #selector(savePreferences)
+        }
+        let note = NSTextField(wrappingLabelWithString: "Click a text field, hold a shortcut, speak, then release. Green means text is ready. If insertion is unavailable, press ⌘V. Closing this window keeps dictation in the menu bar.")
+        note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
+        let stack = NSStackView(views: [title, subtitle, shortcuts, statusLabel, permissionLabel,
+            row([mic, accessibility]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
+            scroll, row([copy, clear]), copyPreference, insertPreference, note])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 26),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -26),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
+            note.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            permissionLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
+    }
+
+    private func row(_ views: [NSView]) -> NSStackView {
+        let row = NSStackView(views: views); row.orientation = .horizontal; row.spacing = 8; return row
+    }
+
+    private func setStatus(_ text: String, color: NSColor) {
+        status = text; self.color = color; statusLabel.stringValue = text; statusLabel.textColor = color
+        statusItem.button?.toolTip = "Local TH-EN — \(text)"
+        updateControls(); paintIcon()
+    }
+
+    private func paintIcon(_ override: NSColor? = nil) {
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { rect in
+            (override ?? self.color).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 3, dy: 3)).fill()
+            return true
+        }
+        image.isTemplate = false; statusItem.button?.image = image
+    }
+
+    private func updateControls() {
+        let permitted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let canStart = ready && !paused && !processing && permitted
+        recordThai.isEnabled = canStart; recordEnglish.isEnabled = canStart
+        recordThai.title = recording == .thai ? "Stop Thai" : "Record Thai"
+        recordEnglish.title = recording == .english ? "Stop English" : "Record English"
+        if recording != nil {
+            recordThai.isEnabled = recording == .thai; recordEnglish.isEnabled = recording == .english
+        }
+        keyboard.enabled = ready && !paused && permitted && AXIsProcessTrusted()
+        pauseButton.title = paused ? "Resume" : "Pause"
+    }
+
+    private func updatePermissions() {
+        let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let accessible = AXIsProcessTrusted()
+        let monitoring = accessible && keyboard.start()
+        permissionLabel.stringValue = "Microphone: \(microphone ? "enabled" : "permission needed")  ·  Accessibility: \(monitoring ? "enabled" : "permission needed for shortcuts and insertion")"
+        if recording != nil && (!microphone || (!monitoring && usesShortcut)) {
+            cancelRecording("Recording cancelled because a required permission changed.")
+        }
+        if !accessible { keyboard.stop() }
+        updateControls()
+    }
+
+    private func begin(_ mode: DictationMode, insert: Bool) {
+        guard ready, !paused, !processing, recording == nil,
+              AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+        destination = insert && insertPreference.state == .on ? TextDestination.capture() : nil
+        usesShortcut = insert
+        recording = mode; transcript.string = ""; speech.begin(mode)
+        do {
+            try recorder.start()
+            setStatus("Listening in \(mode.title)… \(insert ? "Release the key" : "Click Stop") to finish.", color: .systemYellow)
+            captureTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { [weak self] _ in self?.finish() }
+        } catch {
+            speech.cancel(); recording = nil; destination = nil; setStatus(error.localizedDescription, color: .systemRed)
+        }
+    }
+
+    private func finish() {
+        guard recording != nil else { return }
+        recorder.stop(); captureTimer?.invalidate(); recording = nil; processing = true
+        setStatus("Recognizing and preparing your text…", color: .systemOrange); speech.finish()
+    }
+
+    private func completed(_ response: [String: Any]) {
+        processing = false
+        let text = response["text"] as? String ?? ""
+        let cleaned = response["cleaned"] as? Bool ?? false
+        transcript.string = text
+        defer { destination = nil; updateControls() }
+        guard !text.isEmpty else { setStatus("No speech detected. Ready to try again.", color: .systemBlue); return }
+        if copyPreference.state == .on { copyText() }
+        guard cleaned else {
+            setStatus("English cleanup failed. Original transcript is available to copy; please review it.", color: .systemRed)
+            return
+        }
+        let inserted = insertPreference.state == .on && (destination?.insert(text) ?? false)
+        let message = inserted ? "Text inserted. Ready when you are." :
+            (copyPreference.state == .on ? "Text ready and copied. Press ⌘V to paste." : "Text ready. Use Copy text to paste.")
+        setStatus(message, color: .systemBlue)
+        flash?.cancel(); paintIcon(.systemGreen)
+        let work = DispatchWorkItem { [weak self] in self?.paintIcon() }
+        flash = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private func cancelRecording(_ message: String) {
+        guard recording != nil else { return }
+        recorder.stop(); captureTimer?.invalidate(); recording = nil; destination = nil
+        speech.cancel(); setStatus(message, color: .systemOrange)
+    }
+
+    @objc private func previewThai() { if recording == .thai { finish() } else { begin(.thai, insert: false) } }
+    @objc private func previewEnglish() { if recording == .english { finish() } else { begin(.english, insert: false) } }
+    @objc private func togglePause() {
+        paused.toggle()
+        if paused { cancelRecording("Paused") }
+        setStatus(paused ? "Paused. Right Command and Right Option work normally." :
+            (processing ? "Recognizing and preparing your text…" : (ready ? "Ready when you are" : status)),
+            color: paused ? .secondaryLabelColor : .systemBlue)
+    }
+    @objc private func sleeping() { cancelRecording("Recording cancelled when the Mac went to sleep.") }
+    @objc private func reload() {
+        guard !processing, recording == nil else { return }
+        ready = false; destination = nil; setStatus("Loading bundled models…", color: .secondaryLabelColor); speech.load()
+    }
+    @objc private func copyText() {
+        guard !transcript.string.isEmpty else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(transcript.string, forType: .string)
+    }
+    @objc private func clearText() { if recording == nil && !processing { transcript.string = "" } }
+    @objc private func savePreferences() {
+        UserDefaults.standard.set(copyPreference.state == .on, forKey: "autoCopy")
+        UserDefaults.standard.set(insertPreference.state == .on, forKey: "autoInsert")
+    }
+    @objc private func requestMicrophone() {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in DispatchQueue.main.async { self?.updatePermissions() } }
+        } else { openSettings("Privacy_Microphone") }
+    }
+    @objc private func requestAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options); openSettings("Privacy_Accessibility")
+    }
+    private func openSettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
+    }
+    @objc func showWindow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    @objc private func quit() { NSApp.terminate(nil) }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); return false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
+    func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate(); captureTimer?.invalidate(); recorder.stop(); keyboard.stop(); speech.stop()
+    }
+}
