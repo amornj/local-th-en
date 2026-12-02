@@ -77,7 +77,7 @@ namespace LocalThEn {
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
             idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
             processingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51)); insertedIcon = AppIcon.Create(Theme.Ready);
-            notInsertedIcon = AppIcon.Create(Color.FromArgb(45, 116, 207));
+            notInsertedIcon = AppIcon.Create(Color.HotPink);
             Icon = idleIcon;
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(40, 28, 40, 22), ColumnCount = 1, RowCount = 8 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));

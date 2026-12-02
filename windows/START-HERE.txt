@@ -24,7 +24,7 @@ The microphone button makes an in-app preview.
 Completed, cleaned text is copied to the clipboard by default.
 Settings can turn copying off; existing saved preferences are retained.
 The tray is yellow while recording. Completed text flashes green for 0.5 seconds
-after confirmed automatic insertion, or blue for 0.5 seconds if not inserted or
+after confirmed automatic insertion, or pink for 0.5 seconds if not inserted or
 unconfirmed. If insertion is unavailable (including some Word for the web
 editors), click the document in Editing mode and press Ctrl+V. Check unconfirmed
 insertions first to avoid pasting the same text twice.
