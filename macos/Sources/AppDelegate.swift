@@ -7,6 +7,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow!
     private let statusLabel = NSTextField(labelWithString: "Loading bundled models…")
     private let permissionLabel = NSTextField(wrappingLabelWithString: "")
+    private let shortcutLabel = NSTextField(wrappingLabelWithString: "")
+    private let thaiShortcutMenu = NSMenuItem()
+    private let englishShortcutMenu = NSMenuItem()
+    private lazy var settingsWindow = SettingsWindow()
+    private var settingsOpen = false
+    private var hotkeys = HotkeyConfiguration.load()
     private let transcript = NSTextView()
     private let recordThai = NSButton(title: "Record Thai", target: nil, action: nil)
     private let recordEnglish = NSButton(title: "Record English", target: nil, action: nil)
@@ -35,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             other.activate(options: []); NSApp.terminate(nil); return
         }
         UserDefaults.standard.register(defaults: ["autoCopy": true, "autoInsert": true])
-        makeMenu(); makeWindow()
+        keyboard.configure(hotkeys)
+        makeMenu(); makeWindow(); updateShortcutLabels()
         keyboard.changed = { [weak self] mode, down in
             // Return from the event tap before audio setup or Accessibility calls.
             DispatchQueue.main.async {
@@ -50,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         recorder.onError = { [weak self] error in self?.cancelRecording(error) }
         speech.onReady = { [weak self] in
             guard let self else { return }; self.ready = true
-            self.setStatus(self.paused ? "Paused. Right Command and Right Option work normally." : "Ready when you are",
+            self.setStatus(self.paused ? "Paused. Your selected keys work normally." : "Ready when you are",
                            color: self.paused ? .secondaryLabelColor : .systemBlue)
             self.updatePermissions()
         }
@@ -72,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem(); mainMenu.addItem(appItem)
         let appMenu = NSMenu(); appItem.submenu = appMenu
         appMenu.addItem(withTitle: "Show Local TH-EN", action: #selector(showWindow), keyEquivalent: "0").target = self
+        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(withTitle: "Quit Local TH-EN", action: #selector(quit), keyEquivalent: "q").target = self
         let editItem = NSMenuItem(); mainMenu.addItem(editItem)
         let edit = NSMenu(title: "Edit"); editItem.submenu = edit
@@ -82,12 +90,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Local TH-EN", action: #selector(showWindow), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hold Right ⌘ — Thai", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "Hold Right ⌥ — English", action: nil, keyEquivalent: "")
+        menu.addItem(thaiShortcutMenu); menu.addItem(englishShortcutMenu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Pause / Resume", action: #selector(togglePause), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Reload models", action: #selector(reload), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show window", action: #selector(showWindow), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Local TH-EN", action: #selector(quit), keyEquivalent: "").target = self
         statusItem.menu = menu
@@ -105,13 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         title.font = .systemFont(ofSize: 27, weight: .semibold)
         let subtitle = NSTextField(labelWithString: "Thai and English dictation, entirely offline.")
         subtitle.textColor = .secondaryLabelColor
-        let shortcuts = NSTextField(labelWithString: "Hold Right ⌘ for Thai     ·     Hold Right ⌥ for English")
-        shortcuts.font = .systemFont(ofSize: 15, weight: .medium)
+        shortcutLabel.font = .systemFont(ofSize: 15, weight: .medium)
         statusLabel.font = .systemFont(ofSize: 13, weight: .medium)
         statusLabel.lineBreakMode = .byWordWrapping; statusLabel.maximumNumberOfLines = 3
         permissionLabel.font = .systemFont(ofSize: 12); permissionLabel.textColor = .secondaryLabelColor
         let mic = NSButton(title: "Enable microphone", target: self, action: #selector(requestMicrophone))
         let accessibility = NSButton(title: "Enable Accessibility", target: self, action: #selector(requestAccessibility))
+        let settings = NSButton(title: "Settings…", target: self, action: #selector(showSettings))
         recordThai.target = self; recordThai.action = #selector(previewThai)
         recordEnglish.target = self; recordEnglish.action = #selector(previewEnglish)
         pauseButton.target = self; pauseButton.action = #selector(togglePause)
@@ -131,8 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let note = NSTextField(wrappingLabelWithString: "Click a text field, hold a shortcut, speak, then release. Green means text is ready. If insertion is unavailable, press ⌘V. Closing this window keeps dictation in the menu bar.")
         note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [title, subtitle, shortcuts, statusLabel, permissionLabel,
-            row([mic, accessibility]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
+        let stack = NSStackView(views: [title, subtitle, shortcutLabel, statusLabel, permissionLabel,
+            row([mic, accessibility, settings]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
             scroll, row([copy, clear]), copyPreference, insertPreference, note])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(stack)
@@ -145,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
             note.widthAnchor.constraint(equalTo: stack.widthAnchor),
             permissionLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            shortcutLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
     }
@@ -166,18 +175,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         image.isTemplate = false; statusItem.button?.image = image
+        statusItem.button?.title = override != nil ? "✓" : (recording?.rawValue.uppercased() ?? (processing ? "…" : ""))
     }
 
     private func updateControls() {
         let permitted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        let canStart = ready && !paused && !processing && permitted
+        let canStart = ready && !paused && !processing
         recordThai.isEnabled = canStart; recordEnglish.isEnabled = canStart
         recordThai.title = recording == .thai ? "Stop Thai" : "Record Thai"
         recordEnglish.title = recording == .english ? "Stop English" : "Record English"
         if recording != nil {
             recordThai.isEnabled = recording == .thai; recordEnglish.isEnabled = recording == .english
         }
-        keyboard.enabled = ready && !paused && permitted && AXIsProcessTrusted()
+        keyboard.enabled = ready && !paused && !settingsOpen && permitted && AXIsProcessTrusted()
         pauseButton.title = paused ? "Resume" : "Pause"
     }
 
@@ -194,8 +204,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func begin(_ mode: DictationMode, insert: Bool) {
-        guard ready, !paused, !processing, recording == nil,
-              AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+        guard ready, !paused, !processing, recording == nil else { return }
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+            setStatus("Enable Microphone permission, then click Record to try again.", color: .systemOrange)
+            requestMicrophone(); return
+        }
         destination = insert && insertPreference.state == .on ? TextDestination.capture() : nil
         usesShortcut = insert
         recording = mode; transcript.string = ""; speech.begin(mode)
@@ -246,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func togglePause() {
         paused.toggle()
         if paused { cancelRecording("Paused") }
-        setStatus(paused ? "Paused. Right Command and Right Option work normally." :
+        setStatus(paused ? "Paused. Your selected keys work normally." :
             (processing ? "Recognizing and preparing your text…" : (ready ? "Ready when you are" : status)),
             color: paused ? .secondaryLabelColor : .systemBlue)
     }
@@ -263,6 +276,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func savePreferences() {
         UserDefaults.standard.set(copyPreference.state == .on, forKey: "autoCopy")
         UserDefaults.standard.set(insertPreference.state == .on, forKey: "autoInsert")
+    }
+    private func updateShortcutLabels() {
+        shortcutLabel.stringValue = "Hold \(hotkeys.thai.title) for Thai  ·  Hold \(hotkeys.english.title) for English"
+        thaiShortcutMenu.title = "Hold \(hotkeys.thai.title) — Thai"
+        englishShortcutMenu.title = "Hold \(hotkeys.english.title) — English"
+    }
+    @objc private func showSettings() {
+        cancelRecording("Recording cancelled to change settings.")
+        settingsOpen = true; updateControls()
+        settingsWindow.onSave = { [weak self] configuration in
+            guard let self else { return }
+            self.hotkeys = configuration; configuration.save(); self.keyboard.configure(configuration)
+            self.updateShortcutLabels()
+        }
+        settingsWindow.onClose = { [weak self] in self?.settingsOpen = false; self?.updateControls() }
+        settingsWindow.present(hotkeys)
     }
     @objc private func requestMicrophone() {
         if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {

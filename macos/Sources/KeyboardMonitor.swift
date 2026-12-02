@@ -9,6 +9,10 @@ final class KeyboardMonitor {
     private var source: CFRunLoopSource?
     private var keys = DictationKeys()
 
+    func configure(_ configuration: HotkeyConfiguration) {
+        keys.reset(); keys.configuration = configuration
+    }
+
     @discardableResult func start() -> Bool {
         if tap != nil { return true }
         let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .leftMouseUp,
@@ -34,21 +38,22 @@ final class KeyboardMonitor {
             return Unmanaged.passUnretained(event)
         }
         let key = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-        if type == .flagsChanged {
-            // NX_DEVICERCMDKEYMASK / NX_DEVICERALTKEYMASK. Aggregate flags cannot
-            // distinguish releasing the right key while the left one stays down.
-            let deviceMask: UInt64 = key == DictationKeys.rightCommand ? 0x10 : 0x40
-            let result = keys.handle(key: key, down: event.flags.rawValue & deviceMask != 0, enabled: enabled)
+        if type == .flagsChanged, let hotkey = DictationHotkey(rawValue: key) {
+            let result = keys.handle(key: key, down: event.flags.rawValue & hotkey.deviceMask != 0, enabled: enabled)
             if let (mode, down) = result.change { changed?(mode, down) }
             if result.consumed { return nil }
         }
-        // Clear the reserved modifier on subsequent events, preserving physical left modifiers.
+        // Clear reserved modifiers while preserving an unreserved opposite-side key.
         var flags = event.flags
-        if keys.pressed.contains(DictationKeys.rightCommand), flags.rawValue & 0x08 == 0 {
-            flags.remove(.maskCommand)
-        }
-        if keys.pressed.contains(DictationKeys.rightOption), flags.rawValue & 0x20 == 0 {
-            flags.remove(.maskAlternate)
+        let pairs: [(DictationHotkey, DictationHotkey, CGEventFlags)] = [
+            (.leftControl, .rightControl, .maskControl), (.leftOption, .rightOption, .maskAlternate),
+            (.leftCommand, .rightCommand, .maskCommand), (.leftShift, .rightShift, .maskShift)]
+        for (left, right, aggregate) in pairs {
+            let reservedLeft = keys.pressed.contains(left.rawValue)
+            let reservedRight = keys.pressed.contains(right.rawValue)
+            let freeLeftDown = !reservedLeft && flags.rawValue & left.deviceMask != 0
+            let freeRightDown = !reservedRight && flags.rawValue & right.deviceMask != 0
+            if (reservedLeft || reservedRight) && !freeLeftDown && !freeRightDown { flags.remove(aggregate) }
         }
         event.flags = flags
         return Unmanaged.passUnretained(event)

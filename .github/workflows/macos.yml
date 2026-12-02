@@ -45,7 +45,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
-          gh release upload "$RELEASE_TAG" dist/LocalThEn-macOS-${{ matrix.arch }}.zip dist/LocalThEn-macOS-${{ matrix.arch }}.zip.sha256
+          gh release upload "$RELEASE_TAG" dist/LocalThEn-macOS-${{ matrix.arch }}.zip dist/LocalThEn-macOS-${{ matrix.arch }}.zip.sha256 --clobber
       - uses: actions/upload-artifact@v4
         if: inputs.release_tag == ''
         with:

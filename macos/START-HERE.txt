@@ -6,17 +6,22 @@ LOCAL TH-EN FOR macOS
    The app detects permission changes automatically; reopen it if macOS asks.
 3. Wait for Ready when you are. All three models load from inside the app.
 4. Click a text field in another app.
-   Hold RIGHT COMMAND for Thai, speak, and release the key.
-   Hold RIGHT OPTION for English, speak, and release the key.
+   Hold LEFT CONTROL for Thai, speak, and release the key.
+   Hold LEFT OPTION for English, speak, and release the key.
 
-Left Command and left Option remain available for normal shortcuts. Pause restores
-normal use of the right keys too. The first held dictation key owns the recording.
-Record buttons provide click-to-start/click-to-stop previews without insertion.
+Open Settings from the window, app menu (Command+,), or menu bar menu to change
+each hotkey independently. Choose left/right Control, Option, Command or Shift.
+Save settings applies and remembers the keys immediately; each must be different.
+Restore defaults chooses Left Control for Thai and Left Option for English.
+Pause restores normal use of selected keys. The first held key owns the recording.
+Visible Record Thai and Record English buttons provide click-to-start/click-to-stop
+previews without insertion or Accessibility permission. Microphone is required.
 Recordings stop after two minutes. English goes through Qwen punctuation/grammar
 cleanup; Thai uses Typhoon's original Unicode normalization.
 
-The menu bar dot is yellow while recording, orange while processing, and flashes
-green for half a second when completed text is ready. Completed text is copied by
+The menu bar indicator is yellow with TH or EN while recording, orange with an
+ellipsis while processing, and flashes green with a checkmark for half a second
+when completed text is ready, including while the window is hidden. Text is copied by
 default. If automatic insertion is unavailable, press Command+V. Copy text works
 manually. Preferences can disable copying or insertion independently.
 
@@ -27,7 +32,8 @@ as the original transcript for review and is never inserted automatically.
 
 Closing the window leaves the app in the menu bar. Choose Quit Local TH-EN to exit
 and unload its models. Pause keeps models loaded. Audio stays in memory; no audio
-or transcript history is saved. Only two preferences are saved in macOS defaults.
+or transcript history is saved. Only hotkeys and copying/insertion preferences
+are saved in macOS defaults.
 
 Choose the arm64 download for Apple Silicon (M1 or newer), or x86_64 for Intel.
 Requires macOS 14 or later. No Python, Ollama, account or internet is needed to run.
