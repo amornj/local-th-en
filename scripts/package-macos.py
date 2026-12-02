@@ -28,6 +28,10 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     run("swiftc", "-swift-version", "5", ROOT / "macos/Sources/DictationKeys.swift", ROOT / "macos/Tests/main.swift", "-o", build / "test-keys")
     run(build / "test-keys")
+    run("swiftc", "-swift-version", "5", ROOT / "macos/Sources/DictationKeys.swift",
+        ROOT / "macos/Sources/TextInsertion.swift", ROOT / "macos/Sources/RecordingButton.swift",
+        ROOT / "macos/Tests/Insertion/main.swift", "-o", build / "test-insertion")
+    run(build / "test-insertion")
     run(sys.executable, "-B", ROOT / "macos/Tests/test_worker.py")
     run(sys.executable, "-B", ROOT / "Tests/SpeechUnitTests.py")
     run(sys.executable, ROOT / "scripts/download-macos-assets.py")

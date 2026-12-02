@@ -14,8 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsOpen = false
     private var hotkeys = HotkeyConfiguration.load()
     private let transcript = NSTextView()
-    private let recordThai = NSButton(title: "Record Thai", target: nil, action: nil)
-    private let recordEnglish = NSButton(title: "Record English", target: nil, action: nil)
+    private let recordThai = RecordingButton(language: "Thai")
+    private let recordEnglish = RecordingButton(language: "English")
     private let pauseButton = NSButton(title: "Pause", target: nil, action: nil)
     private let copyPreference = NSButton(checkboxWithTitle: "Copy completed text to clipboard", target: nil, action: nil)
     private let insertPreference = NSButton(checkboxWithTitle: "Insert into the original text field", target: nil, action: nil)
@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var processing = false
     private var recording: DictationMode?
     private var destination: TextDestination?
+    private var buttonDestination: TextDestination?
+    private var lastExternalPID: pid_t?
     private var usesShortcut = false
     private var status = "Loading bundled models…"
     private var color: NSColor = .secondaryLabelColor
@@ -46,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         keyboard.changed = { [weak self] mode, down in
             // Return from the event tap before audio setup or Accessibility calls.
             DispatchQueue.main.async {
-                if down { self?.begin(mode, insert: true) }
+                if down { self?.begin(mode, shortcut: true) }
                 else if self?.recording == mode { self?.finish() }
             }
         }
@@ -71,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.updatePermissions() }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(sleeping),
             name: NSWorkspace.willSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontmostChanged(_:)),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        rememberExternalApplication(NSWorkspace.shared.frontmostApplication)
         updatePermissions(); showWindow(); speech.load()
     }
 
@@ -137,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
             button.target = self; button.action = #selector(savePreferences)
         }
-        let note = NSTextField(wrappingLabelWithString: "Click a text field, hold a shortcut, speak, then release. Green means text is ready. If insertion is unavailable, press ⌘V. Closing this window keeps dictation in the menu bar.")
+        let note = NSTextField(wrappingLabelWithString: "Click a text field, then use a shortcut or Record button. The active button pulses red. Button recordings return text to the last selected field. Green means text is ready. If insertion is unavailable, press ⌘V. Closing keeps dictation in the menu bar.")
         note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [title, subtitle, shortcutLabel, statusLabel, permissionLabel,
             row([mic, accessibility, settings]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
@@ -182,8 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let permitted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         let canStart = ready && !paused && !processing
         recordThai.isEnabled = canStart; recordEnglish.isEnabled = canStart
-        recordThai.title = recording == .thai ? "Stop Thai" : "Record Thai"
-        recordEnglish.title = recording == .english ? "Stop English" : "Record English"
+        recordThai.setRecording(recording == .thai)
+        recordEnglish.setRecording(recording == .english)
         if recording != nil {
             recordThai.isEnabled = recording == .thai; recordEnglish.isEnabled = recording == .english
         }
@@ -203,18 +208,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateControls()
     }
 
-    private func begin(_ mode: DictationMode, insert: Bool) {
+    private func begin(_ mode: DictationMode, shortcut: Bool) {
         guard ready, !paused, !processing, recording == nil else { return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             setStatus("Enable Microphone permission, then click Record to try again.", color: .systemOrange)
             requestMicrophone(); return
         }
-        destination = insert && insertPreference.state == .on ? TextDestination.capture() : nil
-        usesShortcut = insert
+        if insertPreference.state == .on {
+            destination = shortcut ? TextDestination.capture() :
+                (buttonDestination ?? lastExternalPID.flatMap { TextDestination.capture(pid: $0, allowReturnFromApp: true) })
+        } else { destination = nil }
+        buttonDestination = nil
+        usesShortcut = shortcut
         recording = mode; transcript.string = ""; speech.begin(mode)
         do {
             try recorder.start()
-            setStatus("Listening in \(mode.title)… \(insert ? "Release the key" : "Click Stop") to finish.", color: .systemYellow)
+            setStatus("Listening in \(mode.title)… \(shortcut ? "Release the key" : "Click Stop") to finish.", color: .systemYellow)
             captureTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { [weak self] _ in self?.finish() }
         } catch {
             speech.cancel(); recording = nil; destination = nil; setStatus(error.localizedDescription, color: .systemRed)
@@ -228,21 +237,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func completed(_ response: [String: Any]) {
-        processing = false
         let text = response["text"] as? String ?? ""
         let cleaned = response["cleaned"] as? Bool ?? false
         transcript.string = text
-        defer { destination = nil; updateControls() }
-        guard !text.isEmpty else { setStatus("No speech detected. Ready to try again.", color: .systemBlue); return }
+        guard !text.isEmpty else {
+            processing = false; destination = nil
+            setStatus("No speech detected. Ready to try again.", color: .systemBlue); return
+        }
         if copyPreference.state == .on { copyText() }
         guard cleaned else {
+            processing = false; destination = nil
             setStatus("English cleanup failed. Original transcript is available to copy; please review it.", color: .systemRed)
             return
         }
-        let inserted = insertPreference.state == .on && (destination?.insert(text) ?? false)
-        let message = inserted ? "Text inserted. Ready when you are." :
-            (copyPreference.state == .on ? "Text ready and copied. Press ⌘V to paste." : "Text ready. Use Copy text to paste.")
-        setStatus(message, color: .systemBlue)
+        let finished: (Bool) -> Void = { [weak self] inserted in
+            guard let self else { return }
+            self.processing = false; self.destination = nil
+            let message = inserted ? "Text inserted. Ready when you are." :
+                (self.copyPreference.state == .on ? "Text ready and copied. Press ⌘V to paste." : "Text ready. Use Copy text to paste.")
+            self.setStatus(message, color: .systemBlue)
+        }
+        if insertPreference.state == .on, let destination {
+            destination.insert(text, keepClipboard: copyPreference.state == .on, completion: finished)
+        } else { finished(false) }
         flash?.cancel(); paintIcon(.systemGreen)
         let work = DispatchWorkItem { [weak self] in self?.paintIcon() }
         flash = work; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
@@ -254,8 +271,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         speech.cancel(); setStatus(message, color: .systemOrange)
     }
 
-    @objc private func previewThai() { if recording == .thai { finish() } else { begin(.thai, insert: false) } }
-    @objc private func previewEnglish() { if recording == .english { finish() } else { begin(.english, insert: false) } }
+    @objc private func previewThai() { if recording == .thai { finish() } else { begin(.thai, shortcut: false) } }
+    @objc private func previewEnglish() { if recording == .english { finish() } else { begin(.english, shortcut: false) } }
     @objc private func togglePause() {
         paused.toggle()
         if paused { cancelRecording("Paused") }
@@ -305,7 +322,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func openSettings(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
     }
-    @objc func showWindow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    private func rememberExternalApplication(_ app: NSRunningApplication?) {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        lastExternalPID = app.processIdentifier
+        if AXIsProcessTrusted() { MacTextInsertionAccess.shared.prepare(app.processIdentifier) }
+    }
+    @objc private func frontmostChanged(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            if recording == nil && !processing, let pid = lastExternalPID {
+                buttonDestination = TextDestination.capture(pid: pid, allowReturnFromApp: true)
+            }
+        } else { rememberExternalApplication(app) }
+    }
+    @objc func showWindow() {
+        rememberExternalApplication(NSWorkspace.shared.frontmostApplication)
+        window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    }
     @objc private func quit() { NSApp.terminate(nil) }
     func windowShouldClose(_ sender: NSWindow) -> Bool { sender.orderOut(nil); return false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }

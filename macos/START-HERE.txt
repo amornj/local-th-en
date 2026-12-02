@@ -15,7 +15,12 @@ Save settings applies and remembers the keys immediately; each must be different
 Restore defaults chooses Left Control for Thai and Left Option for English.
 Pause restores normal use of selected keys. The first held key owns the recording.
 Visible Record Thai and Record English buttons provide click-to-start/click-to-stop
-previews without insertion or Accessibility permission. Microphone is required.
+recording. The active button pulses red and reads Stop Thai or Stop English.
+It also pulses when recording with a shortcut. Reduce Motion keeps the active
+button red without animation. Microphone is required.
+To insert from a Record button, click the destination text field before opening
+Local TH-EN. After Stop, the app returns to that field and inserts the text.
+Without Accessibility permission the buttons still provide a preview to copy.
 Recordings stop after two minutes. English goes through Qwen punctuation/grammar
 cleanup; Thai uses Typhoon's original Unicode normalization.
 
@@ -25,10 +30,19 @@ when completed text is ready, including while the window is hidden. Text is copi
 default. If automatic insertion is unavailable, press Command+V. Copy text works
 manually. Preferences can disable copying or insertion independently.
 
-Automatic insertion requires the same writable Accessibility text field, text,
-cursor and selection as when recording started. Password fields are excluded.
-Some browser/custom editors require pasting. Incomplete English cleanup is shown
-as the original transcript for review and is never inserted automatically.
+Automatic insertion uses a direct Accessibility write where supported, then
+automatic Command+V paste for browser/custom text editors with read-only selected
+text attributes. It checks the original text field, text and cursor wherever
+exposed. Typing or clicking in another app while recording/processing cancels
+insertion. Switching to an unrelated app never steals focus back. Password and
+explicitly read-only fields are excluded. When copying is off, paste temporarily
+uses the clipboard and restores its previous contents unless you copy something
+newer. Incomplete English cleanup is kept for review and never inserted.
+
+UPDATING: Quit the previous version and replace the app in Applications. If
+shortcuts/insertion do not work despite Accessibility showing enabled, remove
+the old Local TH-EN entry from System Settings > Privacy & Security > Accessibility,
+then add and enable the updated app again.
 
 Closing the window leaves the app in the menu bar. Choose Quit Local TH-EN to exit
 and unload its models. Pause keeps models loaded. Audio stays in memory; no audio
