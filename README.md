@@ -19,11 +19,13 @@ Change each shortcut independently in **Settings → Thai / English hotkey**. Ch
 
 Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text never goes through the small English cleanup model. Review names, numbers, and meaning.
 
-The microphone button records a preview in the app; Settings chooses its language. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
+The microphone button records a preview in the app; Settings chooses its language. Completed, cleaned text is **copied to the clipboard by default**, even when automatic insertion is unavailable. Settings can turn copying off; an existing saved preference is retained. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
 
-The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. If the current app does not support automatic insertion, holding a shortcut still records; open Local TH-EN afterward and use **Copy text**.
+The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. Completed text flashes **green for 0.5 seconds** when automatic insertion is confirmed, or **blue for 0.5 seconds** when it was not inserted or could not be confirmed. Blue also covers previews, disabled insertion, unsupported editors, and changed destinations. Paste the completed text with **Ctrl+V**, or open Local TH-EN and use **Copy text** if automatic copying is disabled. If insertion was unconfirmed, check the destination first to avoid pasting the same text twice.
 
 Automatic insertion uses writable Windows UI Automation text fields. Changing the destination, selection, or cursor cancels insertion and keeps text for copying. Password and read-only fields are excluded. Custom editors or elevated apps may require copying. The app inserts Unicode without using the clipboard or pressing Enter. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible.
+
+**Word for the web:** its custom browser editor can appear as a container rather than a writable text field with a verifiable cursor. This version cannot automatically insert unless Windows exposes the text and selection required by the checks above. This is a limitation of the app's current insertion method; ordinary paste is supported by Word for the web. Keep Word in **Editing** mode, click the document body, and press **Ctrl+V** after recording. See [Microsoft's copy and paste guidance](https://support.microsoft.com/en-us/word/copy-and-paste-in-office-for-the-web).
 
 ## Local processing
 

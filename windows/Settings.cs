@@ -22,7 +22,7 @@ namespace LocalThEn {
         public int EnglishHotkey = 0xA3;
         public string PreviewMode = "th";
         public bool AutoInsert = true;
-        public bool AutoCopy = false;
+        public bool AutoCopy = true;
         public int Microphone = -1;
 
         public static string DataDirectory {

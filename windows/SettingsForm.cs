@@ -40,7 +40,7 @@ namespace LocalThEn {
             preview.Items.AddRange(new object[] { "Thai", "English" });
             preview.SelectedIndex = settings.PreviewMode == "en" ? 1 : 0; table.Controls.Add(preview);
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
-            var copy = new CheckBox { Text = "Also copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
+            var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
             table.Controls.Add(new Label { Text = "All models stay loaded while paused or in the tray.\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
             var save = Theme.Button("Save settings");

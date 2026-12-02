@@ -60,11 +60,12 @@ namespace LocalThEn {
         private readonly ToolStripMenuItem toggleMenu, testTypingMenu, testSpeechMenu, reloadMenu;
         private readonly MicButton mic;
         private readonly NotifyIcon tray;
-        private readonly Icon idleIcon, recordingIcon, processingIcon, insertedIcon;
+        private readonly Icon idleIcon, recordingIcon, processingIcon, insertedIcon, notInsertedIcon;
         private readonly System.Windows.Forms.Timer timer;
         private bool enabled = true, loading = true, busy, fromShortcut, exiting, settingsOpen, testing, balloonShown;
         private string keyboardError;
         private DateTime recordStart, indicatorUntil;
+        private bool insertionConfirmed;
         private TextDestination destination;
         private int focusTick;
 
@@ -76,6 +77,7 @@ namespace LocalThEn {
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
             idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
             processingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51)); insertedIcon = AppIcon.Create(Theme.Ready);
+            notInsertedIcon = AppIcon.Create(Color.FromArgb(45, 116, 207));
             Icon = idleIcon;
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(40, 28, 40, 22), ColumnCount = 1, RowCount = 8 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -191,6 +193,7 @@ namespace LocalThEn {
             if (!recorder.Recording || busy) return;
             byte[] pcm = recorder.Stop(); Array.Clear(pcm, 0, pcm.Length);
             busy = true; RefreshState(); var clock = Stopwatch.StartNew();
+            bool completed = false, inserted = false;
             try {
                 SpeechResult result = await speech.FinishCapture();
                 if (exiting) return;
@@ -202,25 +205,33 @@ namespace LocalThEn {
                 if (exiting) return;
                 if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
                 output.Text = text; outputLabel.Text = "CLEANED TEXT";
+                completed = true;
+                bool copied = settings.AutoCopy && CopyText();
+                string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
                 if (destination != null) {
                     TextDestination target = destination; destination = null;
                     try {
                         bool confirmed = await TextInsertion.Insert(text, target);
                         if (exiting) return;
-                        if (confirmed) { error.Text = ""; outputLabel.Text = "CLEANED TEXT  ·  INSERTED ✓"; indicatorUntil = DateTime.UtcNow.AddSeconds(4); }
+                        if (confirmed) { error.Text = clipboardWarning; outputLabel.Text = "CLEANED TEXT  ·  INSERTED ✓" + (copied ? "  ·  COPIED" : ""); inserted = true; }
                         else error.Text = "Text sent. Check the destination before trying again; this editor did not confirm the result.";
                     } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
                 }
-                if (settings.AutoCopy) CopyText();
             } catch (Exception ex) {
                 if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "UNCLEANED TRANSCRIPT · Copy or record again"; }
-            } finally { destination = null; busy = false; if (!exiting) RefreshState(); }
+            } finally {
+                destination = null; busy = false;
+                if (!exiting) {
+                    if (completed) { insertionConfirmed = inserted; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); }
+                    RefreshState();
+                }
+            }
         }
-        private void CopyText() {
-            if (output.TextLength == 0) return;
-            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; }
-            catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; }
+        private bool CopyText() {
+            if (output.TextLength == 0) return false;
+            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; return true; }
+            catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {
             if (busy || recorder.Recording || loading || testing) return;
@@ -285,8 +296,9 @@ namespace LocalThEn {
             testTypingMenu.Enabled = !busy && !recording && !testing && !loading;
             testSpeechMenu.Enabled = testTypingMenu.Enabled && ready; reloadMenu.Enabled = testTypingMenu.Enabled;
             toolsButton.Enabled = !busy && !recording && !testing;
-            tray.Icon = recording ? recordingIcon : busy || loading ? processingIcon : indicatorUntil > DateTime.UtcNow ? insertedIcon : idleIcon;
-            tray.Text = recording ? "Local TH-EN · Listening" : loading ? "Local TH-EN · Loading" : busy ? "Local TH-EN · Processing" : !ready ? "Local TH-EN · Setup needed" : "Local TH-EN · " + (enabled ? "Ready" : "Paused");
+            bool indicating = indicatorUntil > DateTime.UtcNow;
+            tray.Icon = recording ? recordingIcon : busy || loading ? processingIcon : indicating ? (insertionConfirmed ? insertedIcon : notInsertedIcon) : idleIcon;
+            tray.Text = recording ? "Local TH-EN · Listening" : loading ? "Local TH-EN · Loading" : busy ? "Local TH-EN · Processing" : indicating ? "Local TH-EN · " + (insertionConfirmed ? "Inserted" : "Not inserted") : !ready ? "Local TH-EN · Setup needed" : "Local TH-EN · " + (enabled ? "Ready" : "Paused");
             if (!busy && !recording && !detail.Text.StartsWith("Finished")) detail.Text = "On this PC  ·  Audio stays in memory  ·  Close to keep Local TH-EN in the tray";
         }
         private void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -297,7 +309,7 @@ namespace LocalThEn {
                 return;
             }
             exiting = true; lifetime.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
-            tray.Visible = false; tray.Dispose(); idleIcon.Dispose(); recordingIcon.Dispose(); processingIcon.Dispose(); insertedIcon.Dispose();
+            tray.Visible = false; tray.Dispose(); idleIcon.Dispose(); recordingIcon.Dispose(); processingIcon.Dispose(); insertedIcon.Dispose(); notInsertedIcon.Dispose();
         }
     }
 }
