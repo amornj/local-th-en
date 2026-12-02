@@ -57,7 +57,7 @@ namespace LocalThEn {
             try { return capture(); }
             catch (Exception) {
                 // An unsupported destination disables insertion, not hold-to-speak recording.
-                warning = "Automatic insertion is unavailable here. Recording continues; open Local TH-EN to copy the result.";
+                warning = "Recording continues. If text does not appear in your app, paste it with Ctrl+V.";
                 return null;
             }
         }
@@ -124,7 +124,7 @@ namespace LocalThEn {
             string expected = before.Substring(0, offset) + text + before.Substring(offset + destination.Selection.Length);
             Native.SendUnicode(text);
             await Task.Delay(140);
-            // A green confirmation requires exact readback, including text outside the selection.
+            // Exact readback is available to the typing diagnostic; transcript readiness is independent of insertion.
             try { return Value(destination.Element) == expected; } catch (Exception) { return false; }
         }
     }

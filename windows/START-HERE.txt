@@ -23,11 +23,10 @@ Keep the entire extracted folder together; do not move just the EXE.
 The microphone button makes an in-app preview.
 Completed, cleaned text is copied to the clipboard by default.
 Settings can turn copying off; existing saved preferences are retained.
-The tray is yellow while recording. Completed text flashes green for 0.5 seconds
-after confirmed automatic insertion, or pink for 0.5 seconds if not inserted or
-unconfirmed. If insertion is unavailable (including some Word for the web
-editors), click the document in Editing mode and press Ctrl+V. Check unconfirmed
-insertions first to avoid pasting the same text twice.
+The tray is yellow while recording. It flashes green for 0.5 seconds as soon as
+the completed, cleaned text is ready. Green means text has been generated.
+If you do not see the text in your app, press Ctrl+V. In Word for the web,
+click the document body in Editing mode before pasting.
 Copy text also copies the result manually.
 Closing the window keeps the app in the tray. Tools > Quit exits completely.
 Pause restores normal behavior of your selected shortcut keys.
