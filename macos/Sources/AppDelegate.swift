@@ -123,6 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let content = window.contentView else { return }
         let title = NSTextField(labelWithString: "Your voice. Your Mac.")
         title.font = .systemFont(ofSize: 27, weight: .semibold)
+        let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        let version = NSTextField(labelWithString: "Version \(release) (build \(build))")
+        version.font = .systemFont(ofSize: 12); version.textColor = .secondaryLabelColor
+        let heading = row([title, version]); heading.alignment = .firstBaseline
         let subtitle = NSTextField(labelWithString: "Thai and English dictation, entirely offline.")
         subtitle.textColor = .secondaryLabelColor
         shortcutLabel.font = .systemFont(ofSize: 15, weight: .medium)
@@ -155,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         translatePreference.toolTip = "Translate completed Typhoon transcripts with the bundled Qwen model before copying or insertion. Applies only to Thai recordings."
         let note = NSTextField(wrappingLabelWithString: "Click a text field, then use a shortcut or Record button. The active button pulses red. Green means text is ready. Test text insertion gives you 10 seconds to click an editor, then types a Thai/English sample without recording. Closing keeps dictation in the menu bar.")
         note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [title, subtitle, shortcutLabel, statusLabel, permissionLabel,
+        let stack = NSStackView(views: [heading, subtitle, shortcutLabel, statusLabel, permissionLabel,
             row([mic, accessibility, inputMonitoring]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
             scroll, row([copy, clear, typingTestButton, settings]), translatePreference, copyPreference, insertPreference, note])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12

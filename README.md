@@ -4,12 +4,12 @@ One offline app for Thai and English dictation. Adapted from [Local Thai](https:
 
 ## macOS
 
-Complete offline app downloads (v1.2.3 prerelease, macOS 14 or later):
+Complete offline app downloads (v1.2.4, macOS 14 or later):
 
-- **[Apple Silicon — M1 or newer](https://github.com/amornj/local-th-en/releases/download/v1.2.3-macos/LocalThEn-macOS-arm64.zip)**
-- **[Intel Mac](https://github.com/amornj/local-th-en/releases/download/v1.2.3-macos/LocalThEn-macOS-x86_64.zip)**
+- **[Apple Silicon — M1 or newer](https://github.com/amornj/local-th-en/releases/download/v1.2.4-macos/LocalThEn-macOS-arm64.zip)**
+- **[Intel Mac](https://github.com/amornj/local-th-en/releases/download/v1.2.4-macos/LocalThEn-macOS-x86_64.zip)**
 
-The offline speech/translation pipeline and native transport are tested in the packaged apps. Live window interaction and cross-app insertion have not been re-tested on the locked development Mac; this build is a prerelease.
+The main window shows the installed version and build number beside the heading. The offline speech/translation pipeline and native transport are tested in the packaged apps. Live window interaction and cross-app insertion have not been re-tested on the locked development Mac.
 
 Extract the ZIP, drag **Local TH-EN.app** into Applications, and open it. Enable **Microphone** and **Accessibility** using the app's buttons, then wait for **Ready when you are**. The window reports each permission, shortcut availability and text-event access separately. **Input Monitoring…** requests keyboard-listening access if shortcuts are unavailable; Accessibility provides control for insertion. All speech models, English cleanup and private runtimes are inside the app; no Python, Ollama, account, API key or internet connection is needed to run it.
 
@@ -46,7 +46,7 @@ The package script compiles the AppKit app, freezes a private Python worker, bun
 
 ## Windows
 
-**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/latest/download/LocalThEn-Windows-x64.zip)**
+**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.1.4/LocalThEn-Windows-x64.zip)**
 
 One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B Instruct, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together. Use the ZIP above from Releases; GitHub's source-code ZIP is for developers.
 

@@ -75,6 +75,7 @@ or transcript history is saved. Only hotkeys, translation and copying/insertion 
 are saved in macOS defaults.
 
 Choose the arm64 download for Apple Silicon (M1 or newer), or x86_64 for Intel.
+The main window shows the installed version and build number beside its heading.
 Requires macOS 14 or later. No Python, Ollama, account or internet is needed to run.
 
 This build is ad-hoc signed, not Apple-notarized. On first launch after downloading,
