@@ -27,6 +27,17 @@ Without Accessibility permission the buttons still provide a preview to copy.
 Recordings stop after two minutes. English goes through Qwen punctuation/grammar
 cleanup; Thai uses Typhoon's original Unicode normalization.
 
+AUTO TRANSLATE THAI TO ENGLISH: Enable this checkbox in the main window before
+recording Thai. Typhoon recognizes your speech, then the bundled Qwen2.5 model
+translates the completed transcript into English. The English result is shown,
+copied and inserted according to your preferences. This runs entirely offline.
+The checkbox defaults to off, remembers your choice, and cannot change during a
+recording or processing. English recordings keep their usual cleanup.
+Translation adds processing time. Review names, numbers and meaning: the small
+model can make translation mistakes. Failed, incomplete or untranslated output
+keeps the original Thai transcript visible for manual copying, with an error
+status and no automatic copying/insertion or green completion flash.
+
 The menu bar indicator is yellow with TH or EN while recording, orange with an
 ellipsis while processing, and flashes green with a checkmark for half a second
 when completed text is ready, including while the window is hidden. Text is copied by
@@ -60,7 +71,7 @@ then add and enable the updated app again.
 
 Closing the window leaves the app in the menu bar. Choose Quit Local TH-EN to exit
 and unload its models. Pause keeps models loaded. Audio stays in memory; no audio
-or transcript history is saved. Only hotkeys and copying/insertion preferences
+or transcript history is saved. Only hotkeys, translation and copying/insertion preferences
 are saved in macOS defaults.
 
 Choose the arm64 download for Apple Silicon (M1 or newer), or x86_64 for Intel.

@@ -4,10 +4,12 @@ One offline app for Thai and English dictation. Adapted from [Local Thai](https:
 
 ## macOS
 
-Complete offline app downloads (macOS 14 or later):
+Complete offline app downloads (v1.2.3 prerelease, macOS 14 or later):
 
-- **[Apple Silicon — M1 or newer](https://github.com/amornj/local-th-en/releases/download/v1.2.2-macos/LocalThEn-macOS-arm64.zip)**
-- **[Intel Mac](https://github.com/amornj/local-th-en/releases/download/v1.2.2-macos/LocalThEn-macOS-x86_64.zip)**
+- **[Apple Silicon — M1 or newer](https://github.com/amornj/local-th-en/releases/download/v1.2.3-macos/LocalThEn-macOS-arm64.zip)**
+- **[Intel Mac](https://github.com/amornj/local-th-en/releases/download/v1.2.3-macos/LocalThEn-macOS-x86_64.zip)**
+
+The offline speech/translation pipeline and native transport are tested in the packaged apps. Live window interaction and cross-app insertion have not been re-tested on the locked development Mac; this build is a prerelease.
 
 Extract the ZIP, drag **Local TH-EN.app** into Applications, and open it. Enable **Microphone** and **Accessibility** using the app's buttons, then wait for **Ready when you are**. The window reports each permission, shortcut availability and text-event access separately. **Input Monitoring…** requests keyboard-listening access if shortcuts are unavailable; Accessibility provides control for insertion. All speech models, English cleanup and private runtimes are inside the app; no Python, Ollama, account, API key or internet connection is needed to run it.
 
@@ -20,11 +22,13 @@ Click a text field, hold the corresponding key, speak, and release the same key.
 
 Completed text is copied by default. Automatic insertion follows [Local Wispr's macOS implementation](https://github.com/amornj/local-wispr): try Accessibility's selected text, then replace the selected range through the field's value, then type Unicode through the macOS input stream for browser/custom editors. Ignored Accessibility writes are detected before trying another method. For Record-button sessions, click the destination field before opening Local TH-EN; after you click Stop, the app returns to that field and inserts. Without Accessibility permission the buttons still record a preview.
 
+Enable **Auto translate Thai to English** in the main window to send completed Thai transcripts from Typhoon to the bundled Qwen2.5 0.5B model. The final English translation is displayed, copied and inserted according to your preferences. The option defaults to off, remembers your choice, and is fixed for each recording; English dictation keeps its usual cleanup. Translation runs entirely offline and adds processing time. Review the small model's translations, especially names, numbers and meaning. If translation fails or returns incomplete/Thai text, the original Thai transcript stays visible for manual copying; it is not automatically copied or inserted, and the indicator does not flash green.
+
 Insertion checks the original app and text field, plus its text and cursor wherever exposed. Typing or clicking in another app while recording or processing cancels insertion; changing to an unrelated app never steals focus back. Password and explicitly read-only fields are excluded. Insertion does not use the clipboard or send Return. Unicode events preserve Thai combining marks and emoji; multiline/control characters require a writable Accessibility field. **Text inserted and confirmed** means the result was read back from the field. Editors without readable text report **Text sent**; failed or partial edits report a reason without retrying an edit that might duplicate text. If insertion is unavailable, press **⌘V** or use **Copy text**. Incomplete English cleanup keeps the raw transcript for review and never inserts it automatically. Copying and insertion can be disabled independently.
 
 Use **Test text insertion…** in the window or menu bar to test permissions and the destination without microphone/model recognition. It gives you **10 seconds** to click a text field, then inserts a short Thai/English/emoji sample and reports whether it could confirm the text. Click **Cancel test** during the countdown to stop it. This test does not copy the sample to your clipboard.
 
-The menu bar indicator is **yellow with TH or EN while recording**, **orange with … while processing**, and flashes **green with ✓ for 0.5 seconds when completed text is ready**, even when the window is hidden. Closing the window keeps the app in the menu bar. Choose **Quit Local TH-EN** to exit and unload models. Audio and transcripts stay in memory with no history; only hotkeys and copying/insertion preferences are saved in macOS defaults. CPU inference uses two threads per model and private pipes, with no listening port.
+The menu bar indicator is **yellow with TH or EN while recording**, **orange with … while processing**, and flashes **green with ✓ for 0.5 seconds when completed text is ready**, even when the window is hidden. Closing the window keeps the app in the menu bar. Choose **Quit Local TH-EN** to exit and unload models. Audio and transcripts stay in memory with no history; only hotkeys, translation and copying/insertion preferences are saved in macOS defaults. CPU inference uses two threads per model and private pipes, with no listening port.
 
 The download is ad-hoc signed and **not Apple-notarized**. If macOS blocks first launch, attempt to open the app, then use **System Settings → Privacy & Security → Open Anyway** for this app. When updating, quit the previous version and replace it in Applications. If Accessibility shows enabled but shortcuts/insertion stop working after replacement, remove the old Local TH-EN entry and add the updated app again in **System Settings → Privacy & Security → Accessibility**. No system-wide security changes are needed. Release assets include SHA-256 checksums. See [macOS installation details](macos/START-HERE.txt).
 
@@ -38,7 +42,7 @@ uv pip install --python .venv-macos/bin/python -r macos/requirements.txt
 .venv-macos/bin/python scripts/package-macos.py
 ```
 
-The package script compiles the AppKit app, freezes a private Python worker, bundles checksum-pinned weights and third-party licenses, and verifies the shipped worker with both synthetic speech fixtures, silence, cleanup, cancellation and malformed-request recovery. Local builds use an available Apple signing identity, matching Local Wispr, to keep permission identity stable across rebuilds; `MACOS_SIGNING_IDENTITY` can select one explicitly. CI without a certificate signs ad hoc. Output: `dist/LocalThEn-macOS-<arch>.zip` and `.zip.sha256`. The manual **Build macOS offline apps** GitHub Actions workflow builds and verifies both architectures on native runners; it can upload to an existing draft release. Publishing that release is a separate step after both builds pass.
+The package script compiles the AppKit app, freezes a private Python worker, bundles checksum-pinned weights and third-party licenses, and verifies the shipped worker with both synthetic speech fixtures, Thai-to-English speech translation, per-recording translation settings, silence, cleanup, cancellation and malformed-request recovery. Local builds use an available Apple signing identity, matching Local Wispr, to keep permission identity stable across rebuilds; `MACOS_SIGNING_IDENTITY` can select one explicitly. CI without a certificate signs ad hoc. Output: `dist/LocalThEn-macOS-<arch>.zip` and `.zip.sha256`. The manual **Build macOS offline apps** GitHub Actions workflow builds and verifies both architectures on native runners; it can upload to an existing draft release. Publishing that release is a separate step after both builds pass.
 
 ## Windows
 

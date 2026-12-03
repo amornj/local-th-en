@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let typingTestButton = NSButton(title: "Test text insertion…", target: nil, action: nil)
     private let copyPreference = NSButton(checkboxWithTitle: "Copy completed text to clipboard", target: nil, action: nil)
     private let insertPreference = NSButton(checkboxWithTitle: "Insert into the original text field", target: nil, action: nil)
+    private let translatePreference = NSButton(checkboxWithTitle: "Auto translate Thai to English", target: nil, action: nil)
     private let keyboard = KeyboardMonitor()
     private let recorder = AudioRecorder()
     private let speech = SpeechService()
@@ -47,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
             other.activate(options: []); NSApp.terminate(nil); return
         }
-        UserDefaults.standard.register(defaults: ["autoCopy": true, "autoInsert": true])
+        UserDefaults.standard.register(defaults: ["autoCopy": true, "autoInsert": true, "autoTranslateThai": false])
         keyboard.configure(hotkeys)
         makeMenu(); makeWindow(); updateShortcutLabels()
         keyboard.changed = { [weak self] mode, down in
@@ -114,10 +115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makeWindow() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 720),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 760),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Local TH-EN"; window.delegate = self
-        window.minSize = NSSize(width: 620, height: 700)
+        window.minSize = NSSize(width: 620, height: 740)
         window.isReleasedWhenClosed = false; window.center()
         guard let content = window.contentView else { return }
         let title = NSTextField(labelWithString: "Your voice. Your Mac.")
@@ -146,15 +147,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         scroll.documentView = transcript
         let copy = NSButton(title: "Copy text", target: self, action: #selector(copyText))
         let clear = NSButton(title: "Clear", target: self, action: #selector(clearText))
-        for (button, key) in [(copyPreference, "autoCopy"), (insertPreference, "autoInsert")] {
+        for (button, key) in [(copyPreference, "autoCopy"), (insertPreference, "autoInsert"),
+                              (translatePreference, "autoTranslateThai")] {
             button.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
             button.target = self; button.action = #selector(savePreferences)
         }
+        translatePreference.toolTip = "Translate completed Typhoon transcripts with the bundled Qwen model before copying or insertion. Applies only to Thai recordings."
         let note = NSTextField(wrappingLabelWithString: "Click a text field, then use a shortcut or Record button. The active button pulses red. Green means text is ready. Test text insertion gives you 10 seconds to click an editor, then types a Thai/English sample without recording. Closing keeps dictation in the menu bar.")
         note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [title, subtitle, shortcutLabel, statusLabel, permissionLabel,
             row([mic, accessibility, inputMonitoring]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
-            scroll, row([copy, clear, typingTestButton, settings]), copyPreference, insertPreference, note])
+            scroll, row([copy, clear, typingTestButton, settings]), translatePreference, copyPreference, insertPreference, note])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -203,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         keyboard.enabled = ready && !paused && !processing && !testingInsertion && !settingsOpen && permitted && AXIsProcessTrusted()
         typingTestButton.title = typingTestCountdown.map { "Cancel test (\($0)s)" } ?? "Test text insertion…"
         typingTestButton.isEnabled = recording == nil && !processing
+        translatePreference.isEnabled = recording == nil && !processing && !testingInsertion
         pauseButton.title = paused ? "Resume" : "Pause"
     }
 
@@ -235,7 +239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         buttonDestination = nil
         usesShortcut = shortcut
-        recording = mode; transcript.string = ""; speech.begin(mode)
+        recording = mode; transcript.string = ""
+        speech.begin(mode, translateThai: translatePreference.state == .on)
         do {
             try recorder.start()
             setStatus("Listening in \(mode.title)… \(shortcut ? "Release the key" : "Click Stop") to finish.", color: .systemYellow)
@@ -246,9 +251,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func finish() {
-        guard recording != nil else { return }
+        guard let mode = recording else { return }
+        let translating = mode == .thai && translatePreference.state == .on
         recorder.stop(); captureTimer?.invalidate(); recording = nil; processing = true
-        setStatus("Recognizing and preparing your text…", color: .systemOrange); speech.finish()
+        setStatus(translating ? "Recognizing Thai and translating to English…" : "Recognizing and preparing your text…",
+                  color: .systemOrange)
+        speech.finish()
     }
 
     private func completed(_ response: [String: Any]) {
@@ -258,6 +266,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !text.isEmpty else {
             processing = false; destination = nil
             setStatus("No speech detected. Ready to try again.", color: .systemBlue); return
+        }
+        if response["translation_requested"] as? Bool == true && response["translated"] as? Bool != true {
+            processing = false; destination = nil; destinationError = nil
+            setStatus("Thai-to-English translation failed. Original Thai transcript is available to copy; please review it.",
+                      color: .systemRed)
+            return
         }
         if copyPreference.state == .on { copyText() }
         guard cleaned else {
@@ -315,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func savePreferences() {
         UserDefaults.standard.set(copyPreference.state == .on, forKey: "autoCopy")
         UserDefaults.standard.set(insertPreference.state == .on, forKey: "autoInsert")
+        UserDefaults.standard.set(translatePreference.state == .on, forKey: "autoTranslateThai")
     }
     private func updateShortcutLabels() {
         shortcutLabel.stringValue = "Hold \(hotkeys.thai.title) for Thai  ·  Hold \(hotkeys.english.title) for English"

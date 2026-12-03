@@ -28,7 +28,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         saveButton.target = self; saveButton.action = #selector(save)
         saveButton.keyEquivalent = "\r"
         let actions = NSStackView(views: [reset, saveButton]); actions.spacing = 14
-        let models = NSTextField(wrappingLabelWithString: "Included offline: Typhoon Nemotron for Thai, Whisper tiny for English, and Qwen2.5 0.5B for English cleanup.")
+        let models = NSTextField(wrappingLabelWithString: "Included offline: Typhoon Nemotron for Thai, Whisper tiny for English, and Qwen2.5 0.5B for English cleanup and optional Thai-to-English translation. Enable Auto translate Thai to English in the main window.")
         models.textColor = .secondaryLabelColor; models.font = .systemFont(ofSize: 12)
         let stack = NSStackView(views: [title, detail, thRow, enRow, validation, actions, models])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16

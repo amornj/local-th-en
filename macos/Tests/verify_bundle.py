@@ -35,6 +35,8 @@ def main():
     add({"op": "cancel"}, "cancelled", True)
     cleanup_index = len(requests)
     add({"op": "clean", "text": "um i i need the report by friday"}, "cleaned", True)
+    translation_index = len(requests)
+    add({"op": "translate", "text": "ช่วยส่งรายงานให้ฉันภายในวันศุกร์"}, "translated", True)
     # Synthetic speech fixtures never contain a user's microphone recording.
     fixtures = [("th", "thai.wav"), ("en", "english.wav")]
     fixture_indexes = []
@@ -46,6 +48,15 @@ def main():
                 pcm = stream.readframes(stream.getnframes())
             fixture_indexes.append(len(requests))
             add({"op": "transcribe", "mode": mode, "pcm": base64.b64encode(pcm).decode()}, "language", mode)
+        with wave.open(str(Path(__file__).with_name("fixtures") / "thai.wav"), "rb") as stream:
+            thai_pcm = base64.b64encode(stream.readframes(stream.getnframes())).decode()
+        translated_speech_index = len(requests)
+        add({"op": "transcribe", "mode": "th", "translate_thai": True, "pcm": thai_pcm}, "translated", True)
+        reset_index = len(requests)
+        add({"op": "transcribe", "mode": "th", "pcm": thai_pcm}, "translated", False)
+        add({"op": "start", "mode": "th", "translate_thai": True}, "started", True)
+        add({"op": "cancel"}, "cancelled", True)
+        add({"op": "transcribe", "mode": "th", "pcm": silence}, "translation_requested", False)
         command = [str(worker), str(resources / "models/typhoon-nemotron-int8"),
                    str(resources / "models/whisper-tiny"),
                    str(resources / "models/qwen2.5-0.5b-instruct-q4_k_m.gguf"), "--diagnostics"]
@@ -58,11 +69,15 @@ def main():
     assert len(messages) == len(requests) + 1, (messages, process.stderr)
     ready = messages.pop(0)
     assert ready["ready"] and ready["provider"] == "cpu" and ready["threads"] == 2
+    assert ready["translation"] == "th-en", ready
     for response, (key, value) in zip(messages, expected):
         assert key in response and (value is None or response[key] == value), (response, key, value, process.stderr)
     cleaned = messages[cleanup_index]["text"]
     assert "report" in cleaned.lower() and "friday" in cleaned.lower(), cleaned
     print("English cleanup:", cleaned)
+    translated = messages[translation_index]["text"]
+    assert "report" in translated.lower() and "friday" in translated.lower(), translated
+    print("Thai transcript → Qwen → English:", translated)
     for index, (mode, _) in zip(fixture_indexes, fixtures):
         response = messages[index]
         assert response["text"] and response["cleaned"], response
@@ -71,7 +86,15 @@ def main():
         else:
             assert "friday" in response["text"].lower(), response
         print(mode, "speech:", response["text"])
-    print(f"PASS: frozen offline bundle; {len(requests)} requests; both languages, real speech, silence, cleanup, cancellation and recovery")
+    translated = messages[translated_speech_index]
+    assert translated["source_language"] == "th" and translated["language"] == "en" and translated["cleaned"], translated
+    assert any("\u0e00" <= c <= "\u0e7f" for c in translated["raw_text"]), translated
+    assert not any("\u0e00" <= c <= "\u0e7f" for c in translated["text"]), translated
+    assert "weather" in translated["text"].lower() and "today" in translated["text"].lower(), translated
+    assert any(word in translated["text"].lower() for word in ("nice", "good")) and "?" not in translated["text"], translated
+    assert messages[reset_index]["text"] == translated["raw_text"], messages[reset_index]
+    print("Thai speech → Typhoon → Qwen → English:", translated["text"])
+    print(f"PASS: frozen offline bundle; {len(requests)} requests; both languages, speech translation, option reset, silence, cleanup, cancellation and recovery")
 
 
 if __name__ == "__main__":

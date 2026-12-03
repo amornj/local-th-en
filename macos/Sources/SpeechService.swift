@@ -130,7 +130,9 @@ final class SpeechService {
         }
     }
 
-    func begin(_ mode: DictationMode) { enqueue(["op": "start", "mode": mode.rawValue]) }
+    func begin(_ mode: DictationMode, translateThai: Bool = false) {
+        enqueue(["op": "start", "mode": mode.rawValue, "translate_thai": translateThai && mode == .thai])
+    }
     func audio(_ pcm: Data) { enqueue(["op": "audio", "pcm": pcm.base64EncodedString()], bytes: pcm.count) }
     func finish() { armTimeout(generation, seconds: 180); enqueue(["op": "finish"], result: true) }
     func cancel() { enqueue(["op": "cancel"]) }
