@@ -51,6 +51,7 @@ namespace LocalThEn {
         private readonly LocalModel cleanup;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private bool cleanupReady;
+        private bool translateRecording;
         private DictationMode recordingMode;
         private readonly AudioRecorder recorder = new AudioRecorder();
         private readonly KeyboardMonitor keyboard = new KeyboardMonitor();
@@ -72,7 +73,7 @@ namespace LocalThEn {
         public MainForm(Settings settings) {
             this.settings = settings;
             cleanup = new LocalModel(settings);
-            Text = "Local TH-EN " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
+            Text = AppVersion.Title + " " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
             Font = new Font("Segoe UI", 10); ClientSize = new Size(920, 660); MinimumSize = new Size(800, 600);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
             idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
@@ -90,8 +91,8 @@ namespace LocalThEn {
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
-            header.Controls.Add(new Label { Name = "appVersion", Text = "Local TH-EN " + AppVersion.Display, Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
-            header.Controls.Add(new Label { Text = "●  CPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
+            header.Controls.Add(new Label { Name = "appVersion", Text = "Advance " + AppVersion.Display, Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
+            header.Controls.Add(new Label { Name = "gpuMode", Text = "●  GPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
             settingsButton = Theme.Button("Settings"); settingsButton.MinimumSize = new Size(85, 34); settingsButton.Click += OpenSettings;
             header.Controls.Add(settingsButton, 2, 0);
             activate = Theme.Button("●  On"); activate.Name = "dictationToggle"; activate.Click += delegate { SetEnabled(!enabled); };
@@ -167,7 +168,7 @@ namespace LocalThEn {
             try {
                 cleanupReady = false;
                 await Task.WhenAll(speech.Load(settings), cleanup.EnsureReady(lifetime.Token));
-                cleanupReady = true;
+                cleanupReady = cleanup.GpuReady;
             }
             catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { loading = false; if (!exiting) { if (keyboardError != null) error.Text = keyboardError; RefreshState(); } }
@@ -180,7 +181,9 @@ namespace LocalThEn {
             try {
                 string insertionWarning = "";
                 destination = shortcut && settings.AutoInsert ? TextInsertion.CaptureForRecording(TextInsertion.Capture, out insertionWarning) : null;
-                recordingMode = mode; speech.BeginCapture(mode); recorder.Start(settings.Microphone);
+                recordingMode = mode;
+                translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
+                speech.BeginCapture(mode); recorder.Start(settings.Microphone);
                 fromShortcut = shortcut; recordStart = DateTime.UtcNow;
                 output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionWarning; RefreshState();
             } catch (Exception ex) {
@@ -197,19 +200,20 @@ namespace LocalThEn {
                 SpeechResult result = await speech.FinishCapture();
                 if (exiting) return;
                 output.Text = result.text;
-                outputLabel.Text = "UNCLEANED TRANSCRIPT";
-                bool translating = recordingMode == DictationMode.Thai && settings.AutoTranslateThaiToEnglish;
+                outputLabel.Text = "SOURCE TRANSCRIPT";
+                bool translating = translateRecording;
                 string text;
-                try { text = await result.Clean(s => cleanup.Clean(s, lifetime.Token),
-                    translating ? (Func<string, Task<string>>)(s => cleanup.TranslateThaiToEnglish(s, lifetime.Token)) : null); }
-                catch { cleanupReady = false; throw; }
+                try { text = await result.Complete(
+                    translating && recordingMode == DictationMode.Thai ? (Func<string, Task<string>>)(s => cleanup.TranslateThaiToEnglish(s, lifetime.Token)) : null,
+                    translating && recordingMode == DictationMode.English ? (Func<string, Task<string>>)(s => cleanup.TranslateEnglishToThai(s, lifetime.Token)) : null); }
+                catch { cleanupReady = cleanup.GpuReady; throw; }
                 if (exiting) return;
                 if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
-                output.Text = text; outputLabel.Text = translating ? "ENGLISH TRANSLATION" : "CLEANED TEXT";
+                output.Text = text; outputLabel.Text = translating ? (recordingMode == DictationMode.Thai ? "ENGLISH TRANSLATION" : "THAI TRANSLATION") : "CLEANED TEXT";
                 bool copied = settings.AutoCopy && CopyText();
                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
-                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? "Thai → English" : result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
+                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  GPU";
                 if (destination != null) {
                     TextDestination target = destination; destination = null;
                     try {
@@ -221,7 +225,7 @@ namespace LocalThEn {
                     }
                 }
             } catch (Exception ex) {
-                if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "UNCLEANED TRANSCRIPT · Copy or record again"; }
+                if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "SOURCE TRANSCRIPT · Copy or record again"; }
             } finally {
                 destination = null; busy = false;
                 if (!exiting) RefreshState();
@@ -229,7 +233,7 @@ namespace LocalThEn {
         }
         private bool CopyText() {
             if (output.TextLength == 0) return false;
-            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : outputLabel.Text.StartsWith("ENGLISH TRANSLATION") ? "ENGLISH TRANSLATION  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; return true; }
+            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("SOURCE") ? "SOURCE TRANSCRIPT  ·  COPIED" : outputLabel.Text.Contains("TRANSLATION") ? (outputLabel.Text.StartsWith("THAI") ? "THAI TRANSLATION  ·  COPIED" : "ENGLISH TRANSLATION  ·  COPIED") : "CLEANED TEXT  ·  COPIED"; return true; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {
@@ -242,11 +246,11 @@ namespace LocalThEn {
         }
         private async void TestSpeech(object sender, EventArgs args) {
             if (busy || recorder.Recording || testing || !speech.Ready) return;
-            testing = true; error.Text = "Testing CPU speech recognition with a fixed silence fixture…"; RefreshState();
+            testing = true; error.Text = "Testing GPU speech recognition with a fixed silence fixture…"; RefreshState();
             try {
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: Thai and English ready on CPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: Typhoon and Bark ready on GPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -265,7 +269,7 @@ namespace LocalThEn {
         private void Tick(object sender, EventArgs args) {
             if (recorder.Recording) {
                 mic.Level = recorder.Level; mic.Invalidate(); TimeSpan elapsed = DateTime.UtcNow - recordStart;
-                status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  Recognizing on CPU", (int)elapsed.TotalMinutes, elapsed.Seconds);
+                status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  GPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
                 if (elapsed.TotalSeconds >= 120) FinishRecording();
             }
             if (destination != null && ++focusTick % 3 == 0 && !TextInsertion.StillFocused(destination)) {
@@ -277,8 +281,8 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (recordingMode == DictationMode.Thai && settings.AutoTranslateThaiToEnglish ? "Recognizing Thai and translating to English on this PC." : "Recognizing and cleaning your words on this PC.") : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + ": English\nRelease to insert. Change shortcuts in Settings.";
-            if (!recording) status.Text = loading ? "Loading speech and cleanup on CPU…" : busy ? "Finalizing transcript…" : !ready ? "Setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
+            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (translateRecording ? (recordingMode == DictationMode.Thai ? "Translating Thai to English on your GPU." : "Translating English to Thai on your GPU.") : "Recognizing and cleaning your words on your GPU.") : loading ? "Loading Typhoon, Bark Clean and ChindaMT onto your GPU." : !ready ? "Advance requires a compatible NVIDIA GPU and the complete extracted folder." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + (settings.AutoTranslateEnglishToThai ? ": English → Thai" : ": English") + "\nRelease to insert. Change shortcuts in Settings.";
+            if (!recording) status.Text = loading ? "Loading all three models on GPU…" : busy ? "Finalizing transcript…" : !ready ? "GPU setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;
             mic.Enabled = recording || (!busy && ready && !testing); mic.Recording = recording; mic.Invalidate();
@@ -287,7 +291,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "Typhoon + Whisper + Qwen · Loading…" : ready ? "Typhoon INT8 + Whisper + Qwen 2.5 0.5B · CPU · All loaded" : "Models need setup";
+            modelStatus.Text = loading ? "Typhoon + Bark Clean + ChindaMT · Loading…" : ready ? "Typhoon + Bark Clean + ChindaMT 0.8B · " + speech.GpuName + " · GPU" : "GPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             copyButton.Enabled = output.TextLength > 0 && !recording && !busy;
             clearButton.Enabled = output.TextLength > 0 && !recording && !busy;

@@ -1,4 +1,4 @@
-"""Resident Thai + English CPU speech worker. Audio stays in memory."""
+"""Resident Typhoon + Bark Clean GPU speech worker. Audio stays in memory."""
 import argparse
 import base64
 import contextlib
@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import time
 import traceback
+import os
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from typhoon import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
@@ -20,17 +21,17 @@ def emit(value):
 class Engine:
     def __init__(self, thai_directory, english_directory):
         import numpy as np
-        from faster_whisper import WhisperModel
-        from faster_whisper.vad import get_speech_timestamps, VadOptions, get_vad_model
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError("Advance requires an NVIDIA GPU with a compatible driver. CPU inference is disabled.")
+        import onnxruntime as ort
+        ort.preload_dlls(directory=str(Path(torch.__file__).parent / "lib"))
+        from bark_gpu import Engine as BarkEngine
         verify_model(thai_directory)
         self.np = np
+        self.gpu = torch.cuda.get_device_name(0)
         self.thai = ThaiEngine(thai_directory, CPU_THREADS)
-        self.whisper = WhisperModel(str(english_directory), device="cpu", compute_type="int8",
-                                   cpu_threads=CPU_THREADS, local_files_only=True)
-        self.vad = get_speech_timestamps
-        self.vad_options = VadOptions(min_silence_duration_ms=300, speech_pad_ms=120,
-                                      min_speech_duration_ms=200)
-        get_vad_model()  # Warm English speech/silence detection before advertising readiness.
+        self.bark = BarkEngine(english_directory)
         self.mode = None
         self.frames = []
         self.samples = 0
@@ -67,10 +68,7 @@ class Engine:
         return ""
 
     def english(self, audio):
-        segments, _ = self.whisper.transcribe(audio, language="en", task="transcribe", beam_size=3,
-                                             vad_filter=False, condition_on_previous_text=False)
-        return " ".join(s.text.strip() for s in segments
-                        if s.no_speech_prob < 0.7 and s.avg_logprob > -1.5).strip()
+        return self.bark.transcribe(audio)
 
     def finish(self):
         if self.mode is None:
@@ -83,7 +81,7 @@ class Engine:
             audio = self.np.concatenate(self.frames) if self.frames else self.np.zeros(0, dtype=self.np.float32)
             if len(audio) < 3200 or float(self.np.sqrt(self.np.mean(audio * audio))) < 0.003:
                 return {"text": "", "language": self.mode, "segments": []}
-            text = self.english(audio) if self.vad(audio, self.vad_options) else ""
+            text = self.english(audio)
             return {"text": text, "language": "en", "segments": [{"language": "en", "text": text}] if text else []}
         finally:
             if audio is not None:
@@ -97,19 +95,22 @@ def main():
     parser.add_argument("english_model", type=Path)
     parser.add_argument("--diagnostics", action="store_true")
     args = parser.parse_args()
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     sys.stdin.reconfigure(encoding="utf-8-sig")
     sys.stdout.reconfigure(encoding="utf-8")
     started = time.perf_counter()
     try:
         with contextlib.redirect_stdout(sys.stderr):
             engine = Engine(args.model, args.english_model)
-        emit({"ready": True, "provider": "cpu", "languages": ["th", "en"],
+        emit({"ready": True, "provider": "cuda", "gpu": engine.gpu, "languages": ["th", "en"],
               "threads": CPU_THREADS,
               "load_seconds": round(time.perf_counter() - started, 3)})
     except Exception:
         if args.diagnostics:
             traceback.print_exc(file=sys.stderr)
-        emit({"error": "Cannot load Thai and English speech on CPU. Re-extract the complete app or run scripts/setup.ps1."})
+        emit({"error": "Cannot load Typhoon and Bark on GPU. Check the NVIDIA driver and the complete Advance folder. CPU inference is disabled."})
         return 1
     for line in sys.stdin:
         try:

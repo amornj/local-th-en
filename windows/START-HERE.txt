@@ -1,43 +1,40 @@
-LOCAL TH-EN — WINDOWS OFFLINE DICTATION
+LOCAL TH-EN ADVANCE v2.0.0 — WINDOWS GPU DICTATION
 
-1. Extract ALL files from LocalThEn-Windows-x64.zip.
-2. Open LocalThEn.exe and wait for "Ready when you are".
-3. Click a text field in another app, hold your shortcut, speak, then release.
+Extract the COMPLETE ZIP, then open LocalThEn.exe.
+Wait for all three GPU models to become ready. First startup may take longer.
+Keep the whole folder together. No separate Python/model installation is needed.
+An NVIDIA CUDA GPU with a compatible driver is required; CPU model fallback is disabled.
+This build was verified on an RTX 5070 Ti with 16 GB VRAM.
 
-DEFAULT SHORTCUTS
-Right Alt  — Thai (Typhoon Nemotron 0.6B INT8)
-Right Ctrl — English (Whisper recognition + Qwen2.5 0.5B cleanup)
+DEFAULT HOLD-TO-SPEAK KEYS
+Right Alt  — Thai: Typhoon recognition and existing Thai normalization
+Right Ctrl — English: Bark Clean recognition and cleanup in one model
 
-Open Settings to change each shortcut. Use a different key for each mode.
-Save applies your shortcuts immediately and remembers them at the next launch.
-Choose the Thai or English shortcut for each recording.
-Caps Lock works normally unless you assign it to Thai or English.
-CPU inference is fixed at 2 threads; no adjustment is required.
+Click a text field in another app, hold the corresponding key, speak and release.
+Settings changes the keys, microphone, copying, insertion and preview language.
 
-For English output from Thai speech, check "Auto translate Thai to English"
-in Settings and save. Typhoon recognizes Thai; Qwen translates its transcript
-locally. This also applies to the Thai microphone preview. The option is off
-by default and remembered. Review translations before using them.
+TRANSLATION — TWO INDEPENDENT CHECKBOXES IN SETTINGS
+Auto translate Thai to English — Thai recording -> Chinda -> English
+Auto translate English to Thai — English recording -> Chinda -> Thai
+Both default to off and remember your choices. Both may be on together.
+Only the recording's source-language option applies. Translation runs once.
+Failed or incomplete translations retain source text for manual copying, without
+copying or inserting a failed translation automatically.
 
-ALL MODELS AND RUNTIMES ARE INCLUDED
-No separate model download, Python installation, Ollama, account or API key.
-No internet connection is required to use the extracted app.
-Models load at startup and stay in memory while paused or in the tray.
-Keep the entire extracted folder together; do not move just the EXE.
+All three models stay loaded on GPU while paused or in the tray.
+Typhoon and Bark use CUDA. Chinda is fully offloaded through Vulkan.
+The CPU still handles the window, audio input, feature extraction and shape bookkeeping.
+Thai grammar rewriting is not added; Thai behaves like the current Local TH-EN app.
 
-The microphone button makes an in-app preview.
-Completed, cleaned text is copied to the clipboard by default.
-Settings can turn copying off; existing saved preferences are retained.
-The tray is yellow while recording. It flashes green for 0.5 seconds as soon as
-the completed, cleaned text is ready. Green means text has been generated.
-If you do not see the text in your app, press Ctrl+V. In Word for the web,
-click the document body in Editing mode before pasting.
-Copy text also copies the result manually.
-Closing the window keeps the app in the tray. Tools > Quit exits completely.
-Pause restores normal behavior of your selected shortcut keys.
+The microphone button makes an in-app preview. The tray is yellow while recording
+and flashes green for 0.5 seconds when final text is ready. If text does not appear
+in the destination, use Copy text and Ctrl+V. Closing the window leaves the app in
+the tray; Tools > Quit exits. Pause restores your shortcut keys to normal use.
 
-Windows 10/11 x64 with .NET Framework 4.8 is required. CPU only, no GPU needed.
-See README.md for operation, limitations and model details.
-Third-party model and runtime licenses are included.
+Windows 10/11 x64 and .NET Framework 4.8 are required.
+The app works offline after provisioning. Audio stays in memory; no recordings
+or transcript history are saved. Preferences: %LOCALAPPDATA%/LocalThEnAdvance.
+The window and title show the version. Third-party licenses/notices are included.
+Bark is CC BY-NC 4.0; this package is intended for personal non-commercial use.
 
-Project and downloads: https://github.com/amornj/local-th-en
+Project: https://github.com/amornj/local-th-en/tree/advance

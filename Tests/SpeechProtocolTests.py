@@ -33,15 +33,15 @@ def main():
     add({"op": "transcribe", "mode": "en", "pcm": silence}, "text", "")
     payload = "\ufeff" + "\n".join(json.dumps(value) for value in requests) + "\n"
     process = subprocess.run([sys.executable, "-B", str(worker), str(thai), str(english), "--diagnostics"],
-                             input=payload, capture_output=True, encoding="utf-8", timeout=240)
+                             input=payload, capture_output=True, encoding="utf-8", timeout=420)
     if process.returncode:
         raise RuntimeError(process.stderr + process.stdout)
     messages = [json.loads(line) for line in process.stdout.splitlines()]
     assert len(messages) == len(requests) + 1, (messages, process.stderr)
-    assert messages[0]["ready"] and messages[0]["provider"] == "cpu" and messages[0]["languages"] == ["th", "en"] and messages[0]["threads"] == 2
+    assert messages[0]["ready"] and messages[0]["provider"] == "cuda" and messages[0]["languages"] == ["th", "en"] and messages[0]["threads"] == 2
     for response, (key, value) in zip(messages[1:], expected):
         assert key in response and (value is None or response[key] == value), (key, value, response, process.stderr)
-    print(f"PASS: {len(requests)} real worker requests; CPU Thai + English load, UTF-8 BOM, explicit modes, removed automatic mode rejected, two fixed threads, streaming, silence, malformed input, cancellation, recovery.")
+    print(f"PASS: {len(requests)} real worker requests; GPU Typhoon + Bark load, UTF-8 BOM, explicit modes, removed automatic mode rejected, two fixed threads, streaming, silence, malformed input, cancellation, recovery.")
 
 
 if __name__ == "__main__":

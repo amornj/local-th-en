@@ -26,10 +26,11 @@ foreach ($reference in $references) { $common += "/reference:$frameworkRoot\$ref
 foreach ($reference in @('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll')) { $common += "/reference:$frameworkRoot\WPF\$reference" }
 & $compiler @common /target:winexe "/out:$OutputDirectory\LocalThEn.exe" "/win32manifest:$projectRoot\windows\app.manifest" "/win32icon:$iconPath" @sources
 if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
-foreach ($name in @('speech_worker.py','typhoon.py','assets-lightweight.json','assets.json','requirements.txt','THIRD-PARTY-NOTICES.md','START-HERE.txt')) {
+foreach ($name in @('speech_worker.py','typhoon.py','nemotron_gpu.py','bark_gpu.py','bark_runtime.py','assets-advance.json','THIRD-PARTY-NOTICES.md','START-HERE.txt')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "windows\$name") -Destination $OutputDirectory -Force
 }
-Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $OutputDirectory 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'README-ADVANCE.md') -Destination (Join-Path $OutputDirectory 'README.md') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'windows\requirements-advance.txt') -Destination (Join-Path $OutputDirectory 'requirements.txt') -Force
 $configuration = '<?xml version="1.0" encoding="utf-8"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" /></startup></configuration>'
 [IO.File]::WriteAllText((Join-Path $OutputDirectory 'LocalThEn.exe.config'), $configuration)
 & $compiler @common /target:exe /main:LocalThEn.PortableSmoke "/out:$OutputDirectory\VerifyLocalThEn.exe" @sources (Join-Path $projectRoot 'Tests\PortableSmoke.cs')

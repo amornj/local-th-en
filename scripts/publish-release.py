@@ -72,7 +72,7 @@ class GitHub:
             connection.putrequest("POST", url.path + "?" + urllib.parse.urlencode({"name": path.name}))
             for name, value in self.headers.items():
                 connection.putheader(name, value)
-            connection.putheader("Content-Type", "application/zip" if path.suffix == ".zip" else "text/plain")
+            connection.putheader("Content-Type", "application/zip" if path.suffix == ".zip" else "text/plain" if path.suffix in (".txt", ".sha256", ".md", ".json") else "application/octet-stream")
             connection.putheader("Content-Length", str(size))
             connection.endheaders()
             sent = 0
@@ -103,6 +103,8 @@ def main():
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--tag", default="v1.0.0")
     parser.add_argument("--make-latest", choices=("true", "false", "legacy"), default="true")
+    parser.add_argument("--name", help="Release title; defaults to the stable Windows title")
+    parser.add_argument("--prerelease", action="store_true")
     parser.add_argument("--commit")
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--asset", action="append", type=Path, default=[])
@@ -120,17 +122,18 @@ def main():
         if not path.is_file():
             raise FileNotFoundError(path)
     release = github.api("releases/tags/" + urllib.parse.quote(args.tag, safe=""))
+    title = args.name or "Local TH-EN " + args.tag + " — Complete offline Windows app"
     if release is None:
         release = github.api("releases", {"tag_name": args.tag, "target_commitish": args.commit,
-            "name": "Local TH-EN " + args.tag + " — Complete offline Windows app",
-            "body": args.notes.read_text(encoding="utf-8"), "draft": True, "prerelease": False})
+            "name": title,
+            "body": args.notes.read_text(encoding="utf-8"), "draft": True, "prerelease": args.prerelease})
         print(f"Created draft release {args.tag}", flush=True)
     elif not release["draft"]:
         raise RuntimeError("The selected release is already public; choose a new version.")
     else:
         release = github.api(f"releases/{release['id']}", {"target_commitish": args.commit,
-            "name": "Local TH-EN " + args.tag + " — Complete offline Windows app",
-            "body": args.notes.read_text(encoding="utf-8")}, method="PATCH")
+            "name": title,
+            "body": args.notes.read_text(encoding="utf-8"), "prerelease": args.prerelease}, method="PATCH")
     for path in args.asset:
         for attempt in range(3):
             try:

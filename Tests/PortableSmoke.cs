@@ -1,11 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace LocalThEn {
     internal static class PortableSmoke {
         private static int Main(string[] args) {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
             try { Run(args).GetAwaiter().GetResult(); return 0; }
             catch (Exception ex) { Console.Error.WriteLine("Verification failed: " + ex); return 1; }
         }
@@ -14,45 +16,41 @@ namespace LocalThEn {
             string root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
             foreach (string path in new[] { settings.PythonPath, settings.SpeechModelPath, settings.EnglishModelPath, settings.ServerPath, settings.ModelPath }) {
                 if (String.IsNullOrWhiteSpace(path) || !Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("A dependency came from outside this portable folder.");
+                    throw new Exception("A dependency came from outside this portable folder: " + path);
             }
             using (var speech = new SpeechWorker(true))
-            using (var cleanup = new LocalModel(settings)) {
+            using (var translation = new LocalModel(settings)) {
                 ModelWeights.Validate(settings.ModelPath);
-                bool reuse = args.Contains("--reuse-qwen");
-                await Task.WhenAll(speech.Load(settings), reuse ? cleanup.Check(System.Threading.CancellationToken.None) : cleanup.EnsureReady(System.Threading.CancellationToken.None));
+                await Task.WhenAll(speech.Load(settings), translation.EnsureReady(CancellationToken.None));
+                if (!translation.GpuReady) throw new Exception("Chinda was not fully offloaded to GPU.");
+                Console.WriteLine("GPU: " + speech.GpuName + "; Typhoon CUDA, Bark CUDA, Chinda Vulkan (all layers).");
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English }) {
-                if (!speech.Ready || (await speech.Transcribe(new byte[32000], mode)).text != "") throw new Exception("CPU load/silence check failed.");
-                speech.BeginCapture(mode);
-                for (int i = 0; i < 10; i++) speech.AddAudio(new byte[3200]);
-                if ((await speech.FinishCapture()).text != "") throw new Exception("Streaming silence check failed.");
-                // A second session must start without carrying the first session's state.
-                speech.BeginCapture(mode); speech.AddAudio(new byte[6400]);
-                if ((await speech.FinishCapture()).text != "") throw new Exception("Second capture did not reset.");
+                    if (!speech.Ready || (await speech.Transcribe(new byte[32000], mode)).text != "") throw new Exception("GPU silence check failed.");
+                    speech.BeginCapture(mode);
+                    for (int i = 0; i < 10; i++) speech.AddAudio(new byte[3200]);
+                    if ((await speech.FinishCapture()).text != "") throw new Exception("Streaming silence check failed.");
+                    speech.BeginCapture(mode); speech.AddAudio(new byte[6400]);
+                    if ((await speech.FinishCapture()).text != "") throw new Exception("Second capture did not reset.");
                 }
-                string edited = await cleanup.Clean("um hello hello this is a test", System.Threading.CancellationToken.None);
-                if (String.IsNullOrWhiteSpace(edited)) throw new Exception("Qwen cleanup returned no text.");
-                Console.WriteLine("PASS: resident Qwen cleanup: " + edited);
-                var thai = new SpeechResult { text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า", language = "th", segments = new[] {
-                    new SpeechSegment { language = "th", text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า" }
-                }};
-                string translated = await thai.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None),
-                    s => cleanup.TranslateThaiToEnglish(s, System.Threading.CancellationToken.None));
-                if (String.IsNullOrWhiteSpace(translated) || translated.Any(c => c >= '\u0e00' && c <= '\u0e7f') ||
-                    translated.IndexOf("meeting", StringComparison.OrdinalIgnoreCase) < 0 || translated.IndexOf("tomorrow", StringComparison.OrdinalIgnoreCase) < 0 ||
+                string translated = await translation.TranslateThaiToEnglish("พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า", CancellationToken.None);
+                if (translated.IndexOf("meeting", StringComparison.OrdinalIgnoreCase) < 0 || translated.IndexOf("tomorrow", StringComparison.OrdinalIgnoreCase) < 0 ||
                     !(translated.Contains("9") || translated.IndexOf("nine", StringComparison.OrdinalIgnoreCase) >= 0))
-                    throw new Exception("Qwen did not translate the Thai meeting sentence into English: " + translated);
-                Console.WriteLine("PASS: resident Qwen Thai-to-English translation: " + translated);
-                string fixture = args.FirstOrDefault(a => a != "--reuse-qwen");
-                if (fixture != null) {
-                    byte[] pcm = File.ReadAllBytes(fixture);
-                    SpeechResult fixtureResult = await speech.Transcribe(pcm, DictationMode.English);
-                    string text = await fixtureResult.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None));
-                    Array.Clear(pcm, 0, pcm.Length);
-                    if (String.IsNullOrWhiteSpace(text)) throw new Exception("Speech fixture returned no text.");
-                    Console.WriteLine("FIXTURE: " + text);
+                    throw new Exception("Thai-to-English lost the meeting/date/time: " + translated);
+                Console.WriteLine("PASS Thai -> English: " + translated);
+                string thai = await translation.TranslateEnglishToThai("I have a meeting at 9 AM tomorrow.", CancellationToken.None);
+                if (!thai.Contains("ประชุม") || !thai.Contains("พรุ่งนี้") || !(thai.Contains("9") || thai.Contains("เก้า")))
+                    throw new Exception("English-to-Thai lost the meeting/date/time: " + thai);
+                Console.WriteLine("PASS English -> Thai: " + thai);
+                for (int i = 0; i < args.Length; i++) {
+                    DictationMode mode = i == 0 ? DictationMode.Thai : DictationMode.English;
+                    byte[] pcm = File.ReadAllBytes(args[i]);
+                    SpeechResult result = await speech.Transcribe(pcm, mode); Array.Clear(pcm, 0, pcm.Length);
+                    if (String.IsNullOrWhiteSpace(result.text)) throw new Exception("Real speech fixture returned no text: " + mode);
+                    Console.WriteLine("PASS " + mode + " speech: " + result.text);
+                    string converted = await result.Complete(s => translation.TranslateThaiToEnglish(s, CancellationToken.None), s => translation.TranslateEnglishToThai(s, CancellationToken.None));
+                    Console.WriteLine("PASS " + mode + " speech translated once: " + converted);
                 }
-                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, Qwen cleanup and Thai-to-English translation.");
+                Console.WriteLine("PASS: isolated offline paths, all three GPU models, both language modes, silence, repeated captures and translation in both directions.");
             }
         }
     }

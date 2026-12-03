@@ -1,4 +1,4 @@
-"""Thai streaming recognizer and normalization, adapted from Local Thai."""
+"""Thai CUDA streaming recognizer with the existing Local Thai normalization."""
 import base64
 import hashlib
 import json
@@ -18,10 +18,9 @@ def normalize(text):
 
 
 def verify_model(directory):
-    lock = json.loads(Path(__file__).with_name("assets.json").read_text(encoding="utf-8"))
-    for name in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"):
+    lock = json.loads(Path(__file__).with_name("assets-advance.json").read_text(encoding="utf-8"))["typhoon"]
+    for name, record in lock["files"].items():
         path = directory / name
-        record = lock["files"][name]
         if path.stat().st_size != record["bytes"]:
             raise ValueError("Model size mismatch")
         with path.open("rb") as stream:
@@ -32,17 +31,9 @@ def verify_model(directory):
 class Engine:
     def __init__(self, directory, threads):
         import numpy as np
-        import sherpa_onnx
+        from nemotron_gpu import NemotronOnnxStreaming
         self.np = np
-        self.recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
-            tokens=str(directory / "tokens.txt"),
-            encoder=str(directory / "encoder.int8.onnx"),
-            decoder=str(directory / "decoder.int8.onnx"),
-            joiner=str(directory / "joiner.int8.onnx"),
-            provider="cpu", num_threads=threads, sample_rate=RATE, feature_dim=128,
-            decoding_method="greedy_search", enable_endpoint_detection=False,
-            blank_penalty=0.0,
-        )
+        self.recognizer = NemotronOnnxStreaming(directory, language="th-TH", chunk_ms=560, num_threads=threads)
         self.stream = None
         self.samples = 0
         self.voice = False
@@ -50,9 +41,8 @@ class Engine:
     def start(self):
         if self.stream is not None:
             raise ValueError("A recording is already active")
-        self.stream = self.recognizer.create_stream()
-        # Required for this Thai-adapted multilingual Nemotron. Auto is untrained.
-        self.stream.set_option("language", "th-TH")
+        self.recognizer.reset()
+        self.stream = True
         self.samples = 0
         self.voice = False
 
@@ -66,13 +56,8 @@ class Engine:
         self.samples += len(audio)
         if len(audio):
             self.voice |= float(self.np.sqrt(self.np.mean(audio * audio))) >= 0.003
-            self.stream.accept_waveform(RATE, audio)
-            self.decode()
-        return normalize(self.recognizer.get_result(self.stream)) if self.voice else ""
-
-    def decode(self):
-        while self.recognizer.is_ready(self.stream):
-            self.recognizer.decode_stream(self.stream)
+            self.recognizer.accept_waveform(audio)
+        return normalize(self.recognizer.get_partial()) if self.voice else ""
 
     def finish(self):
         if self.stream is None:
@@ -80,10 +65,6 @@ class Engine:
         try:
             if not self.voice or self.samples < 3200:
                 return ""
-            # Flush the final 560 ms encoder chunk, including the last spoken word.
-            self.stream.accept_waveform(RATE, self.np.zeros(RATE, dtype=self.np.float32))
-            self.stream.input_finished()
-            self.decode()
-            return normalize(self.recognizer.get_result(self.stream))
+            return normalize(self.recognizer.finish())
         finally:
             self.stream = None

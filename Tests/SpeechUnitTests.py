@@ -27,16 +27,15 @@ class SpeechTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize("hello <control>")
 
-    def test_english_always_uses_explicit_language(self):
-        class Whisper:
-            def transcribe(self, audio, **kwargs):
-                self.options = kwargs
-                return iter([SimpleNamespace(text=" Hello world. ", no_speech_prob=.1, avg_logprob=-.2)]), None
+    def test_english_uses_the_resident_bark_model(self):
+        class Bark:
+            def transcribe(self, audio):
+                self.audio = audio
+                return "Hello world."
         engine = Engine.__new__(Engine)
-        engine.whisper = Whisper()
+        engine.bark = Bark()
         self.assertEqual(engine.english(b"fixture"), "Hello world.")
-        self.assertEqual(engine.whisper.options["language"], "en")
-        self.assertEqual(engine.whisper.options["task"], "transcribe")
+        self.assertEqual(engine.bark.audio, b"fixture")
 
 
 if __name__ == "__main__":

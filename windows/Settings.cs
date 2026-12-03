@@ -6,8 +6,8 @@ using System.Web.Script.Serialization;
 
 namespace LocalThEn {
     public sealed class Settings {
-        public const string CleanupModelId = "local-th-en-qwen2.5-0.5b";
-        public const string CleanupApiBase = "http://127.0.0.1:18394/v1";
+        public const string CleanupModelId = "local-th-en-advance-chindamt-0.8b";
+        public const string CleanupApiBase = "http://127.0.0.1:18395/v1";
         public string PythonPath = "";
         public string SpeechModelPath = "";
         public string EnglishModelPath = "";
@@ -24,10 +24,11 @@ namespace LocalThEn {
         public bool AutoInsert = true;
         public bool AutoCopy = true;
         public bool AutoTranslateThaiToEnglish = false;
+        public bool AutoTranslateEnglishToThai = false;
         public int Microphone = -1;
 
         public static string DataDirectory {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalThEn"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalThEnAdvance"); }
         }
         public static Settings Load() {
             var result = new Settings();
@@ -52,9 +53,9 @@ namespace LocalThEn {
             ModelPath = RuntimePaths.Resolve(ModelPath, directory);
             if (!File.Exists(PythonPath)) PythonPath = RuntimePaths.FindPython(directory);
             if (!RuntimePaths.IsSpeechModel(SpeechModelPath)) SpeechModelPath = RuntimePaths.FindSpeechModel(directory);
-            if (!RuntimePaths.IsEnglishModel(EnglishModelPath)) EnglishModelPath = RuntimePaths.FindAsset(directory, "models/whisper-tiny", true);
+            if (!RuntimePaths.IsEnglishModel(EnglishModelPath)) EnglishModelPath = RuntimePaths.FindAsset(directory, "models/bark-clean", true);
             if (!File.Exists(ServerPath)) ServerPath = RuntimePaths.FindAsset(directory, "tools/llama/llama-server.exe", false);
-            if (!File.Exists(ModelPath)) ModelPath = RuntimePaths.FindAsset(directory, "models/qwen2.5-0.5b-instruct-q4_k_m.gguf", false);
+            if (!File.Exists(ModelPath)) ModelPath = RuntimePaths.FindAsset(directory, "models/chinda/ChindaMT-0.8B.Q4_K_M.gguf", false);
         }
         public void Save() {
             Hotkeys.Validate(ThaiHotkey, EnglishHotkey);

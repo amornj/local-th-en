@@ -18,6 +18,7 @@ namespace LocalThEn {
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8000000 };
         public bool Ready { get; private set; }
         public double LoadSeconds { get; private set; }
+        public string GpuName { get; private set; }
         public event Action<string> Partial;
         public SpeechWorker() : this(false) { }
         internal SpeechWorker(bool diagnostics) { this.diagnostics = diagnostics; }
@@ -70,10 +71,11 @@ namespace LocalThEn {
             };
             worker.Start(); worker.BeginErrorReadLine();
             try {
-                var data = await Read(TimeSpan.FromSeconds(120)).ConfigureAwait(false);
-                Ready = data.ContainsKey("ready") && Convert.ToBoolean(data["ready"]) && Convert.ToString(data["provider"]) == "cpu";
-                if (!Ready) throw new InvalidOperationException("The CPU speech worker did not become ready.");
+                var data = await Read(TimeSpan.FromSeconds(240)).ConfigureAwait(false);
+                Ready = data.ContainsKey("ready") && Convert.ToBoolean(data["ready"]) && Convert.ToString(data["provider"]) == "cuda";
+                if (!Ready) throw new InvalidOperationException("The GPU speech worker did not become ready. Advance has no CPU inference fallback.");
                 LoadSeconds = Convert.ToDouble(data["load_seconds"]);
+                GpuName = Convert.ToString(data["gpu"]);
             } catch { Dispose(); throw; }
         }
         private SpeechResult Result(Dictionary<string, object> data) { return json.Deserialize<SpeechResult>(json.Serialize(data)); }

@@ -6,7 +6,7 @@ namespace LocalThEn {
     public sealed class SettingsForm : Form {
         public bool Saved { get; private set; }
         public SettingsForm(Settings settings) {
-            Text = "Local TH-EN " + AppVersion.Display + " · Settings"; ClientSize = new Size(660, 650); MinimumSize = new Size(640, 560);
+            Text = AppVersion.Title + " " + AppVersion.Display + " · Settings"; ClientSize = new Size(660, 710); MinimumSize = new Size(640, 620);
             BackColor = Theme.Paper; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             var table = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
@@ -41,10 +41,13 @@ namespace LocalThEn {
             preview.SelectedIndex = settings.PreviewMode == "en" ? 1 : 0; table.Controls.Add(preview);
             var translate = new CheckBox { Name = "AutoTranslateThaiToEnglish", Text = "Auto translate Thai to English", Checked = settings.AutoTranslateThaiToEnglish, AutoSize = true };
             table.Controls.Add(translate);
+            var translateEnglish = new CheckBox { Name = "AutoTranslateEnglishToThai", Text = "Auto translate English to Thai", Checked = settings.AutoTranslateEnglishToThai, AutoSize = true };
+            table.Controls.Add(translateEnglish);
+            table.Controls.Add(new Label { Text = "Each option applies only to recordings in its source language.\nBoth can be enabled. Each recording is translated once.", AutoSize = true, ForeColor = Theme.Muted });
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
-            table.Controls.Add(new Label { Text = "All models stay loaded while paused or in the tray.\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
+            table.Controls.Add(new Label { Text = "GPU inference only · All three models stay loaded.\nThai: Typhoon normalization · English: Bark Clean\nTranslation: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
             var save = Theme.Button("Save settings");
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(28, 8, 28, 8), BackColor = Theme.Paper };
             buttons.Controls.Add(save); Controls.Add(buttons); table.BringToFront(); AcceptButton = save;
@@ -64,6 +67,7 @@ namespace LocalThEn {
                     settings.PreviewMode = preview.SelectedIndex == 1 ? "en" : "th";
                     settings.AutoInsert = insert.Checked; settings.AutoCopy = copy.Checked;
                     settings.AutoTranslateThaiToEnglish = translate.Checked;
+                    settings.AutoTranslateEnglishToThai = translateEnglish.Checked;
                     settings.Save(); Saved = true; Close();
                 } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check settings"); }
             };

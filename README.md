@@ -1,3 +1,7 @@
+# Advance branch
+
+This branch builds **Local TH-EN Advance v2.0.0**, the personal Windows GPU app with Typhoon, Bark Clean and ChindaMT, plus translation in both directions. See [Advance instructions](README-ADVANCE.md). The original CPU/macOS documentation below describes the stable `main` branch.
+
 # Local TH-EN for Windows and macOS
 
 One offline app for Thai and English dictation. Adapted from [Local Thai](https://github.com/amornj/local-thai) and [Local Wispr Windows](https://github.com/amornj/local-wispr-window).
