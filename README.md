@@ -57,11 +57,13 @@ Open `LocalThEn.exe` in the complete portable folder and wait for **Ready when y
 | **Right Alt** | Thai: Typhoon ASR Streaming Nemotron 0.6B INT8, with the same Thai Unicode normalization as Local Thai |
 | **Right Ctrl** | English: Whisper tiny INT8 recognition followed by Qwen2.5 0.5B Instruct Q4_K_M cleanup |
 
-All three models load automatically on startup and stay resident while paused or in the tray. Qwen is a text editor, so English also needs Whisper to recognize audio. Typhoon is a speech model: Thai mode follows Local Thai's normalization, with no separate Thai generative editor.
+All three models load automatically on startup and stay resident while paused or in the tray. Qwen handles text, so English also needs Whisper to recognize audio. Typhoon is a speech model: Thai mode follows Local Thai's normalization, with optional English translation by Qwen.
+
+Enable **Settings → Auto translate Thai to English**, then save, to receive English text when dictating with the Thai shortcut or the Thai microphone preview. Typhoon recognizes the Thai speech and passes its transcript to the local Qwen model for translation. The English result is shown in the app and used for clipboard copying and automatic insertion according to your settings. This option is off by default and remembered across launches. Review translations, especially names, numbers, and meaning; the bundled Qwen model is small. If translation fails, the original transcript stays visible without automatic copying or insertion.
 
 Change each shortcut independently in **Settings → Thai / English hotkey**. Choose left/right Alt, Ctrl or Shift, Caps Lock, F1–F24, Pause, Scroll Lock or Insert. These are single hold-to-speak keys. Save applies them immediately and remembers them for the next launch, without reloading models. Each mode must use a different key; **Restore default keys** restores the table above. The main window always shows your current shortcuts. Selected keys are reserved while enabled; pause the app to use them normally.
 
-Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text never goes through the small English cleanup model. Review names, numbers, and meaning.
+Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text goes through Qwen only when English translation is enabled. Review names, numbers, and meaning.
 
 The microphone button records a preview in the app; Settings chooses its language. Completed, cleaned text is **copied to the clipboard by default**, even when automatic insertion is unavailable. Settings can turn copying off; an existing saved preference is retained. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
 
@@ -95,6 +97,6 @@ Compile and run native tests without downloading:
 python -B Tests\SpeechUnitTests.py
 ```
 
-`VerifyLocalThEn.exe` in the portable folder checks local dependency paths, loads both speech models and Qwen, tests both explicit language modes with silence/repeated captures, and exercises real English cleanup without recording the microphone. `Tests/SpeechProtocolTests.py` checks worker framing, invalid requests, recovery, cancellation, and repeated modes.
+`VerifyLocalThEn.exe` in the portable folder checks local dependency paths, loads both speech models and Qwen, tests both explicit language modes with silence/repeated captures, and exercises real English cleanup and Thai-to-English translation without recording the microphone. `Tests/SpeechProtocolTests.py` checks worker framing, invalid requests, recovery, cancellation, and repeated modes.
 
 This is an independent app, unaffiliated with Typhoon, NVIDIA, Qwen, or Wispr Flow.

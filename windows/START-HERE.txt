@@ -14,6 +14,11 @@ Choose the Thai or English shortcut for each recording.
 Caps Lock works normally unless you assign it to Thai or English.
 CPU inference is fixed at 2 threads; no adjustment is required.
 
+For English output from Thai speech, check "Auto translate Thai to English"
+in Settings and save. Typhoon recognizes Thai; Qwen translates its transcript
+locally. This also applies to the Thai microphone preview. The option is off
+by default and remembered. Review translations before using them.
+
 ALL MODELS AND RUNTIMES ARE INCLUDED
 No separate model download, Python installation, Ollama, account or API key.
 No internet connection is required to use the extracted app.

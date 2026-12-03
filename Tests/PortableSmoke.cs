@@ -33,6 +33,16 @@ namespace LocalThEn {
                 string edited = await cleanup.Clean("um hello hello this is a test", System.Threading.CancellationToken.None);
                 if (String.IsNullOrWhiteSpace(edited)) throw new Exception("Qwen cleanup returned no text.");
                 Console.WriteLine("PASS: resident Qwen cleanup: " + edited);
+                var thai = new SpeechResult { text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า", language = "th", segments = new[] {
+                    new SpeechSegment { language = "th", text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า" }
+                }};
+                string translated = await thai.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None),
+                    s => cleanup.TranslateThaiToEnglish(s, System.Threading.CancellationToken.None));
+                if (String.IsNullOrWhiteSpace(translated) || translated.Any(c => c >= '\u0e00' && c <= '\u0e7f') ||
+                    translated.IndexOf("meeting", StringComparison.OrdinalIgnoreCase) < 0 || translated.IndexOf("tomorrow", StringComparison.OrdinalIgnoreCase) < 0 ||
+                    !(translated.Contains("9") || translated.IndexOf("nine", StringComparison.OrdinalIgnoreCase) >= 0))
+                    throw new Exception("Qwen did not translate the Thai meeting sentence into English: " + translated);
+                Console.WriteLine("PASS: resident Qwen Thai-to-English translation: " + translated);
                 string fixture = args.FirstOrDefault(a => a != "--reuse-qwen");
                 if (fixture != null) {
                     byte[] pcm = File.ReadAllBytes(fixture);
@@ -42,7 +52,7 @@ namespace LocalThEn {
                     if (String.IsNullOrWhiteSpace(text)) throw new Exception("Speech fixture returned no text.");
                     Console.WriteLine("FIXTURE: " + text);
                 }
-                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, Qwen cleanup.");
+                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, Qwen cleanup and Thai-to-English translation.");
             }
         }
     }

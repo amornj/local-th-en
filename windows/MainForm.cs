@@ -198,16 +198,18 @@ namespace LocalThEn {
                 if (exiting) return;
                 output.Text = result.text;
                 outputLabel.Text = "UNCLEANED TRANSCRIPT";
+                bool translating = recordingMode == DictationMode.Thai && settings.AutoTranslateThaiToEnglish;
                 string text;
-                try { text = await result.Clean(s => cleanup.Clean(s, lifetime.Token)); }
+                try { text = await result.Clean(s => cleanup.Clean(s, lifetime.Token),
+                    translating ? (Func<string, Task<string>>)(s => cleanup.TranslateThaiToEnglish(s, lifetime.Token)) : null); }
                 catch { cleanupReady = false; throw; }
                 if (exiting) return;
                 if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
-                output.Text = text; outputLabel.Text = "CLEANED TEXT";
+                output.Text = text; outputLabel.Text = translating ? "ENGLISH TRANSLATION" : "CLEANED TEXT";
                 bool copied = settings.AutoCopy && CopyText();
                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
-                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
+                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? "Thai → English" : result.language == "th" ? "Thai" : "English") + "  ·  CPU only";
                 if (destination != null) {
                     TextDestination target = destination; destination = null;
                     try {
@@ -227,7 +229,7 @@ namespace LocalThEn {
         }
         private bool CopyText() {
             if (output.TextLength == 0) return false;
-            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; return true; }
+            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("UNCLEANED") ? "UNCLEANED TRANSCRIPT  ·  COPIED" : outputLabel.Text.StartsWith("ENGLISH TRANSLATION") ? "ENGLISH TRANSLATION  ·  COPIED" : "CLEANED TEXT  ·  COPIED"; return true; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {
@@ -275,7 +277,7 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? "Recognizing and cleaning your words on this PC." : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + ": Thai · " + Hotkeys.Name(settings.EnglishHotkey) + ": English\nRelease to insert. Change shortcuts in Settings.";
+            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (recordingMode == DictationMode.Thai && settings.AutoTranslateThaiToEnglish ? "Recognizing Thai and translating to English on this PC." : "Recognizing and cleaning your words on this PC.") : loading ? "Loading Typhoon, Whisper and Qwen. All stay ready in memory." : !ready ? "Re-extract the complete app, or run scripts/setup.ps1." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + ": English\nRelease to insert. Change shortcuts in Settings.";
             if (!recording) status.Text = loading ? "Loading speech and cleanup on CPU…" : busy ? "Finalizing transcript…" : !ready ? "Setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;

@@ -23,6 +23,7 @@ namespace LocalThEn {
         public string PreviewMode = "th";
         public bool AutoInsert = true;
         public bool AutoCopy = true;
+        public bool AutoTranslateThaiToEnglish = false;
         public int Microphone = -1;
 
         public static string DataDirectory {

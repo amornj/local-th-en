@@ -6,7 +6,7 @@ namespace LocalThEn {
     public sealed class SettingsForm : Form {
         public bool Saved { get; private set; }
         public SettingsForm(Settings settings) {
-            Text = "Local TH-EN · Settings"; ClientSize = new Size(660, 610); MinimumSize = new Size(640, 560);
+            Text = "Local TH-EN · Settings"; ClientSize = new Size(660, 650); MinimumSize = new Size(640, 560);
             BackColor = Theme.Paper; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             var table = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
@@ -39,6 +39,8 @@ namespace LocalThEn {
             var preview = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
             preview.Items.AddRange(new object[] { "Thai", "English" });
             preview.SelectedIndex = settings.PreviewMode == "en" ? 1 : 0; table.Controls.Add(preview);
+            var translate = new CheckBox { Name = "AutoTranslateThaiToEnglish", Text = "Auto translate Thai to English", Checked = settings.AutoTranslateThaiToEnglish, AutoSize = true };
+            table.Controls.Add(translate);
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
@@ -61,6 +63,7 @@ namespace LocalThEn {
                     settings.Microphone = microphone.SelectedIndex - 1;
                     settings.PreviewMode = preview.SelectedIndex == 1 ? "en" : "th";
                     settings.AutoInsert = insert.Checked; settings.AutoCopy = copy.Checked;
+                    settings.AutoTranslateThaiToEnglish = translate.Checked;
                     settings.Save(); Saved = true; Close();
                 } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check settings"); }
             };
