@@ -72,7 +72,7 @@ namespace LocalThEn {
         public MainForm(Settings settings) {
             this.settings = settings;
             cleanup = new LocalModel(settings);
-            Text = "Local TH-EN"; BackColor = Theme.Paper; ForeColor = Theme.Ink;
+            Text = "Local TH-EN " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
             Font = new Font("Segoe UI", 10); ClientSize = new Size(920, 660); MinimumSize = new Size(800, 600);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
             idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
@@ -90,7 +90,7 @@ namespace LocalThEn {
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
-            header.Controls.Add(new Label { Text = "Local TH-EN", Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
+            header.Controls.Add(new Label { Name = "appVersion", Text = "Local TH-EN " + AppVersion.Display, Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
             header.Controls.Add(new Label { Text = "●  CPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
             settingsButton = Theme.Button("Settings"); settingsButton.MinimumSize = new Size(85, 34); settingsButton.Click += OpenSettings;
             header.Controls.Add(settingsButton, 2, 0);

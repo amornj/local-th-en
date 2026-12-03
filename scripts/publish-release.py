@@ -126,6 +126,10 @@ def main():
         print(f"Created draft release {args.tag}", flush=True)
     elif not release["draft"]:
         raise RuntimeError("The selected release is already public; choose a new version.")
+    else:
+        release = github.api(f"releases/{release['id']}", {"target_commitish": args.commit,
+            "name": "Local TH-EN " + args.tag + " — Complete offline Windows app",
+            "body": args.notes.read_text(encoding="utf-8")}, method="PATCH")
     for path in args.asset:
         for attempt in range(3):
             try:

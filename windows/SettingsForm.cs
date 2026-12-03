@@ -6,7 +6,7 @@ namespace LocalThEn {
     public sealed class SettingsForm : Form {
         public bool Saved { get; private set; }
         public SettingsForm(Settings settings) {
-            Text = "Local TH-EN · Settings"; ClientSize = new Size(660, 650); MinimumSize = new Size(640, 560);
+            Text = "Local TH-EN " + AppVersion.Display + " · Settings"; ClientSize = new Size(660, 650); MinimumSize = new Size(640, 560);
             BackColor = Theme.Paper; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             var table = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };

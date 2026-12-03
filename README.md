@@ -52,6 +52,8 @@ One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B 
 
 Open `LocalThEn.exe` in the complete portable folder and wait for **Ready when you are**. Click a text field in another app, hold a shortcut, speak, and release the same key to insert.
 
+The main window's heading and title bar show the app version, also included in the EXE's file properties. Quit the older app from the tray before opening an updated copy.
+
 | Hold to speak | Recognition and cleanup |
 | --- | --- |
 | **Right Alt** | Thai: Typhoon ASR Streaming Nemotron 0.6B INT8, with the same Thai Unicode normalization as Local Thai |
