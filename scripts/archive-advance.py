@@ -53,7 +53,7 @@ def main():
     subprocess.run([str(framework/'csc.exe'),'/nologo','/target:exe','/platform:x64','/optimize+','/codepage:65001','/out:'+str(executable),'/reference:'+str(framework/'System.Net.Http.dll'),'/reference:'+str(framework/'System.Web.Extensions.dll'),'/resource:'+str(manifest_file)+',AdvanceDownloadManifest',str(ROOT/'scripts'/'AdvanceDownload.cs')],check=True)
     (bootstrap/'START-HERE.txt').write_text('''LOCAL TH-EN ADVANCE v2.0.0 — COMPLETE WINDOWS GPU APP
 
-1. Extract this small ZIP into a writable folder with at least 16 GB free.
+1. Extract this small ZIP into a writable folder with at least 20 GB free.
 2. Double-click Download-Advance.exe. It downloads the parts from this GitHub
    release, verifies SHA-256, and assembles the COMPLETE application ZIP.
 3. Right-click LocalThEn-Advance-v2.0.0-Windows-x64.zip, choose Extract All,

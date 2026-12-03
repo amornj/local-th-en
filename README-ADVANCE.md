@@ -11,6 +11,8 @@ Download **Get-Advance-v2.0.0.zip** from the [Advance v2.0.0 release](https://gi
 
 Choose a text field, hold the corresponding key, speak and release. Completed text is shown, copied and inserted according to Settings. Closing the window keeps the app in the tray; use Tools → Quit to exit.
 
+With automatic copying enabled, insertion uses one `Ctrl+V` in the original focused field. With copying off, it sends Unicode typing without changing the clipboard. Field checks run on a separate background thread. Changing the destination, its text or an exposed cursor cancels insertion; the app keeps the completed result for manual copying. Tools → Test typing tests insertion with a Thai/English/emoji sample after a ten-second countdown.
+
 Settings has two independent translation checkboxes:
 
 - **Auto translate Thai to English**: Thai dictation → ChindaMT 0.8B → English.

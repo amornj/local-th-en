@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using System.Windows.Automation;
 
 namespace LocalThEn {
     internal static class WindowsTests {
@@ -142,6 +143,13 @@ namespace LocalThEn {
                 Check(Settings.CpuThreads == 2, "CPU audio processing threads remain fixed at two");
 
                 string insertionWarning;
+                Check(TextInsertion.SupportsInsertion(ControlType.Edit, false, false, true, false), "multiline text editors without ValuePattern support automatic insertion");
+                Check(TextInsertion.SupportsInsertion(ControlType.Document, false, false, true, false), "writable document editors still support automatic insertion");
+                Check(!TextInsertion.SupportsInsertion(ControlType.Edit, false, false, true, true) &&
+                    !TextInsertion.SupportsInsertion(ControlType.Document, false, false, true, true), "read-only text editors and documents are rejected");
+                Check(!TextInsertion.SupportsInsertion(ControlType.Edit, true, true, true, false), "read-only ValuePattern cannot be bypassed by TextPattern");
+                Check(!TextInsertion.SupportsInsertion(ControlType.Pane, false, false, true, false) &&
+                    !TextInsertion.SupportsInsertion(ControlType.Document, false, false, true, AutomationElement.NotSupported), "ordinary page containers and unknown writable state are rejected");
                 var writableTarget = new TextDestination();
                 Check(TextInsertion.CaptureForRecording(() => writableTarget, out insertionWarning) == writableTarget && insertionWarning == "", "writable destinations retain automatic insertion without a warning");
                 Check(TextInsertion.CaptureForRecording(() => null, out insertionWarning) == null && insertionWarning == "", "recording in the app needs no insertion destination");
@@ -157,6 +165,10 @@ namespace LocalThEn {
                 Check(events.Length == text.Length * 2 && new string(events.Where((e, i) => i % 2 == 0).Select(e => (char)e.data.keyboard.scan).ToArray()) == text, "Thai and surrogate pairs survive Unicode typing");
                 Check(events.All(e => e.type == 1 && e.data.keyboard.key == 0 && (e.data.keyboard.flags == 4 || e.data.keyboard.flags == 6)), "typing emits only Unicode down/up events");
                 Check(Marshal.SizeOf(typeof(Native.Input)) == (IntPtr.Size == 8 ? 40 : 28), "SendInput structure matches the native ABI");
+                var paste = Native.PasteEvents();
+                Check(paste.Select(e => e.data.keyboard.key).SequenceEqual(new ushort[] { 0xA2, 0x56, 0x56, 0xA2 }) &&
+                    paste.Select(e => e.data.keyboard.flags).SequenceEqual(new uint[] { 0, 0, 2, 2 }),
+                    "automatic paste sends one Ctrl+V and releases both keys without Enter");
                 foreach (string invalid in new[] { "a\nb", "a\rb", "a\tb", "a\0b" }) {
                     bool rejected = false; try { Native.UnicodeEvents(invalid); } catch (InvalidOperationException) { rejected = true; }
                     Check(rejected, "control characters cannot trigger automatic typing actions");

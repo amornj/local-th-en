@@ -68,6 +68,11 @@ namespace LocalThEn {
         private DateTime recordStart, indicatorUntil;
         private bool textReady;
         private TextDestination destination;
+        private Task<TextDestination> destinationCapture;
+        private IntPtr destinationWindow;
+        private int destinationGeneration;
+        private bool destinationCancelled, checkingDestination;
+        private string insertionReason;
         private int focusTick;
 
         public MainForm(Settings settings) {
@@ -179,15 +184,19 @@ namespace LocalThEn {
             textReady = false; indicatorUntil = DateTime.MinValue;
             bool failed = false;
             try {
-                string insertionWarning = "";
-                destination = shortcut && settings.AutoInsert ? TextInsertion.CaptureForRecording(TextInsertion.Capture, out insertionWarning) : null;
+                insertionReason = !shortcut ? "Microphone preview only. To insert in another app, click its text field and hold your Thai or English shortcut." :
+                    !settings.AutoInsert ? "Automatic insertion is turned off in Settings." : "";
+                destination = null; destinationCancelled = false; destinationGeneration++;
+                destinationWindow = Native.GetForegroundWindow();
+                destinationCapture = shortcut && settings.AutoInsert ? TextInsertion.CaptureAsync() : null;
                 recordingMode = mode;
                 translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
                 speech.BeginCapture(mode); recorder.Start(settings.Microphone);
                 fromShortcut = shortcut; recordStart = DateTime.UtcNow;
-                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionWarning; RefreshState();
+                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionReason; RefreshState();
+                if (destinationCapture != null) ObserveDestination(destinationCapture, destinationGeneration);
             } catch (Exception ex) {
-                destination = null; busy = true; error.Text = ex.Message; RefreshState();
+                destination = null; destinationCapture = null; destinationGeneration++; busy = true; error.Text = ex.Message; RefreshState();
                 failed = true;
             }
             if (failed) { await speech.CancelCapture(); busy = false; if (!exiting) RefreshState(); }
@@ -210,26 +219,57 @@ namespace LocalThEn {
                 if (exiting) return;
                 if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
                 output.Text = text; outputLabel.Text = translating ? (recordingMode == DictationMode.Thai ? "ENGLISH TRANSLATION" : "THAI TRANSLATION") : "CLEANED TEXT";
+                if (destinationCapture != null) {
+                    try { TextDestination captured = await destinationCapture; if (!destinationCancelled) destination = captured; }
+                    catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
+                }
                 bool copied = settings.AutoCopy && CopyText();
                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
                 detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  GPU";
                 if (destination != null) {
-                    TextDestination target = destination; destination = null;
+                    TextDestination target = destination; destination = null; destinationCapture = null;
                     try {
-                        await TextInsertion.Insert(text, target);
+                        bool confirmed = await TextInsertion.Insert(text, target, copied);
                         if (exiting) return;
                         error.Text = clipboardWarning;
-                    } catch (Exception) {
-                        if (!exiting) error.Text = clipboardWarning.Length > 0 ? clipboardWarning : copied ? "Text is copied. If it did not appear in your app, press Ctrl+V." : "Text is ready. Use Copy text if it did not appear in your app.";
+                        detail.Text += confirmed ? "  ·  Text inserted and confirmed" : "  ·  Text sent; check the destination";
+                    } catch (Exception ex) {
+                        if (!exiting) error.Text = ex.Message + (copied ? " Text is copied; Ctrl+V can paste it manually." : " Use Copy text to paste manually.");
                     }
+                } else {
+                    if (String.IsNullOrEmpty(insertionReason)) insertionReason = "No destination text field was captured. Click the text field before holding your dictation shortcut.";
+                    error.Text = insertionReason + (copied ? " Text is copied." : " Use Copy text to copy the result.");
                 }
             } catch (Exception ex) {
                 if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "SOURCE TRANSCRIPT · Copy or record again"; }
             } finally {
-                destination = null; busy = false;
+                destination = null; destinationCapture = null; destinationGeneration++; busy = false;
                 if (!exiting) RefreshState();
             }
+        }
+        private async void ObserveDestination(Task<TextDestination> capture, int generation) {
+            try {
+                TextDestination target = await capture;
+                if (!exiting && generation == destinationGeneration && !destinationCancelled && capture == destinationCapture) {
+                    destination = target;
+                    if (target == null) { insertionReason = "No destination text field was captured. Click a text field in another app before holding your dictation shortcut."; error.Text = insertionReason; }
+                }
+            } catch (Exception ex) {
+                if (!exiting && generation == destinationGeneration) { insertionReason = ex.Message; error.Text = insertionReason; }
+            }
+        }
+        private void CancelDestination() {
+            destination = null; destinationCancelled = true;
+            insertionReason = "The destination changed. The result will stay here for you to copy.";
+            error.Text = insertionReason;
+        }
+        private async void CheckDestination(TextDestination target, int generation) {
+            checkingDestination = true;
+            try {
+                bool focused = await TextInsertion.StillFocusedAsync(target);
+                if (!exiting && generation == destinationGeneration && destination == target && !focused) CancelDestination();
+            } finally { checkingDestination = false; }
         }
         private bool CopyText() {
             if (output.TextLength == 0) return false;
@@ -258,11 +298,13 @@ namespace LocalThEn {
             if (busy || recorder.Recording || testing) return;
             testing = true; RefreshState();
             try {
-                for (int i = 5; i > 0; i--) { error.Text = "Typing test in " + i + " s. Click an empty text field in another app. Quit Local TH-EN to cancel."; await Task.Delay(1000); if (exiting) return; }
-                var target = TextInsertion.Capture();
+                for (int i = 10; i > 0; i--) { error.Text = "Insertion test in " + i + " s. Click a text field in another app. The Thai/English sample uses your copy setting."; await Task.Delay(1000); if (exiting) return; }
+                var target = await TextInsertion.CaptureAsync();
                 if (target == null) throw new InvalidOperationException("Click an editable text field before the test ends.");
-                bool result = await TextInsertion.Insert("ทดสอบการพิมพ์ภาษาไทย", target);
-                if (!exiting) error.Text = result ? "Thai typing confirmed in the destination field." : "Test sent. Check the destination field.";
+                const string sample = "ทดสอบภาษาไทย English 🩺";
+                if (settings.AutoCopy) Clipboard.SetText(sample);
+                bool result = await TextInsertion.Insert(sample, target, settings.AutoCopy);
+                if (!exiting) error.Text = result ? "Thai/English insertion confirmed in the destination field." : "Test sent. Check the destination field.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -272,9 +314,8 @@ namespace LocalThEn {
                 status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  GPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
                 if (elapsed.TotalSeconds >= 120) FinishRecording();
             }
-            if (destination != null && ++focusTick % 3 == 0 && !TextInsertion.StillFocused(destination)) {
-                destination = null; error.Text = "The destination changed. The result will stay here for you to copy.";
-            }
+            if (destinationCapture != null && !destinationCancelled && Native.GetForegroundWindow() != destinationWindow) CancelDestination();
+            if (destination != null && !checkingDestination && ++focusTick % 3 == 0) CheckDestination(destination, destinationGeneration);
             if (indicatorUntil != DateTime.MinValue && DateTime.UtcNow >= indicatorUntil) { indicatorUntil = DateTime.MinValue; RefreshState(); }
         }
         private void RefreshState() {

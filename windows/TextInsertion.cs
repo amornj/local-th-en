@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 
@@ -11,6 +14,7 @@ namespace LocalThEn {
     public static class Native {
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
         [StructLayout(LayoutKind.Sequential)] public struct KeyboardInput {
@@ -41,6 +45,19 @@ namespace LocalThEn {
             uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Input)));
             if (sent != inputs.Length) throw new InvalidOperationException("Windows blocked some typing events. Check the destination; automatic retry is disabled to avoid duplicate text.");
         }
+        public static Input[] PasteEvents() {
+            return new[] {
+                new Input { type = 1, data = new InputUnion { keyboard = new KeyboardInput { key = 0xA2 } } },
+                new Input { type = 1, data = new InputUnion { keyboard = new KeyboardInput { key = 0x56 } } },
+                new Input { type = 1, data = new InputUnion { keyboard = new KeyboardInput { key = 0x56, flags = 2 } } },
+                new Input { type = 1, data = new InputUnion { keyboard = new KeyboardInput { key = 0xA2, flags = 2 } } }
+            };
+        }
+        public static void SendPaste() {
+            Input[] inputs = PasteEvents();
+            if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Input))) != inputs.Length)
+                throw new InvalidOperationException("Windows blocked the paste shortcut. Use Ctrl+V in the destination. Automatic retry is disabled.");
+        }
     }
 
     public sealed class TextDestination {
@@ -52,6 +69,38 @@ namespace LocalThEn {
         public TextPatternRange Caret;
     }
     public static class TextInsertion {
+        // Keep UIA objects and their ranges on one long-lived MTA thread. Calling
+        // providers from the WinForms STA can stall or re-enter the app's UI.
+        private static readonly BlockingCollection<Action> work = new BlockingCollection<Action>();
+        static TextInsertion() {
+            var thread = new Thread(delegate() { foreach (Action action in work.GetConsumingEnumerable()) action(); });
+            thread.IsBackground = true; thread.Name = "Text destination automation";
+            thread.SetApartmentState(ApartmentState.MTA); thread.Start();
+        }
+        private static async Task<T> Run<T>(Func<CancellationToken, T> action) {
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var cancel = new CancellationTokenSource();
+            work.Add(delegate {
+                try { cancel.Token.ThrowIfCancellationRequested(); completion.TrySetResult(action(cancel.Token)); }
+                catch (Exception ex) { completion.TrySetException(ex); }
+            });
+            if (await Task.WhenAny(completion.Task, Task.Delay(3000)).ConfigureAwait(false) != completion.Task) {
+                cancel.Cancel();
+                throw new InvalidOperationException("Windows did not respond while checking the text field. Your text is ready to paste with Ctrl+V.");
+            }
+            return await completion.Task.ConfigureAwait(false);
+        }
+        public static Task<TextDestination> CaptureAsync() {
+            IntPtr window = Native.GetForegroundWindow();
+            return Run(token => {
+                if (Native.GetForegroundWindow() != window) throw new InvalidOperationException("The destination changed before recording started.");
+                return Capture();
+            });
+        }
+        public static async Task<bool> StillFocusedAsync(TextDestination destination) {
+            try { return await Run(token => StillFocused(destination)).ConfigureAwait(false); }
+            catch (Exception) { return false; }
+        }
         internal static TextDestination CaptureForRecording(Func<TextDestination> capture, out string warning) {
             warning = "";
             try { return capture(); }
@@ -73,6 +122,13 @@ namespace LocalThEn {
             if (element.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return ((TextPattern)pattern).DocumentRange.GetText(-1);
             return null;
         }
+        internal static bool SupportsInsertion(ControlType type, bool hasValue, bool valueReadOnly, bool hasText, object textReadOnly) {
+            if (hasValue) return !valueReadOnly;
+            // Multiline edit controls can expose TextPattern without ValuePattern.
+            // Requiring Document here incorrectly excludes browser/Electron editors.
+            return hasText && (type == ControlType.Edit || type == ControlType.Document) &&
+                textReadOnly is bool && !(bool)textReadOnly;
+        }
         public static TextDestination Capture() {
             IntPtr window = Native.GetForegroundWindow();
             if (window == IntPtr.Zero || Native.IsOwnWindow(window)) return null;
@@ -82,50 +138,64 @@ namespace LocalThEn {
             object valueObject, textObject;
             bool hasValue = element.TryGetCurrentPattern(ValuePattern.Pattern, out valueObject);
             bool hasText = element.TryGetCurrentPattern(TextPattern.Pattern, out textObject);
-            if (hasValue && ((ValuePattern)valueObject).Current.IsReadOnly)
-                throw new InvalidOperationException("This field is read-only. Click an editable text field.");
-            if (!hasValue && !(hasText && element.Current.ControlType == ControlType.Document))
-                throw new InvalidOperationException("This editor does not expose an editable text field. Use the microphone for preview and copy the result.");
-            if (!hasValue && hasText) {
-                object readOnly = ((TextPattern)textObject).DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute);
-                if (!(readOnly is bool) || (bool)readOnly)
-                    throw new InvalidOperationException("This editor does not expose a writable document.");
-            }
+            bool valueReadOnly = hasValue && ((ValuePattern)valueObject).Current.IsReadOnly;
+            object textReadOnly = !hasValue && hasText ? ((TextPattern)textObject).DocumentRange.GetAttributeValue(TextPattern.IsReadOnlyAttribute) : null;
+            if (!SupportsInsertion(element.Current.ControlType, hasValue, valueReadOnly, hasText, textReadOnly))
+                throw new InvalidOperationException("This focused control does not expose writable text. Click inside the message's text area before holding your dictation key.");
             TextPatternRange selection = Selection(element);
-            if (selection == null) throw new InvalidOperationException("This editor does not expose the cursor position. Record a preview and copy the text.");
             return new TextDestination { Window = window, Element = element, RuntimeId = element.GetRuntimeId(),
-                Before = Value(element), Selection = selection.GetText(-1), Caret = selection.Clone() };
+                Before = Value(element), Selection = selection == null ? null : selection.GetText(-1), Caret = selection == null ? null : selection.Clone() };
         }
         public static bool StillFocused(TextDestination destination) {
             if (destination == null || Native.GetForegroundWindow() != destination.Window) return false;
             try {
                 AutomationElement current = AutomationElement.FocusedElement;
                 if (current == null || current.Current.IsPassword || !current.GetRuntimeId().SequenceEqual(destination.RuntimeId)) return false;
-                if (Value(current) != destination.Before) return false;
+                if (destination.Before != null && Value(current) != destination.Before) return false;
+                if (destination.Caret == null) return true;
                 TextPatternRange selection = Selection(current);
                 return selection != null && selection.CompareEndpoints(TextPatternRangeEndpoint.Start, destination.Caret, TextPatternRangeEndpoint.Start) == 0 &&
                     selection.CompareEndpoints(TextPatternRangeEndpoint.End, destination.Caret, TextPatternRangeEndpoint.End) == 0;
             } catch (Exception) { return false; }
         }
-        public static async Task<bool> Insert(string text, TextDestination destination) {
-            // Never activate a window, touch the clipboard, paste, or send Enter.
-            if (!StillFocused(destination)) throw new InvalidOperationException("The app, text field or cursor changed. Your text is ready here; nothing was inserted.");
+        public static async Task<bool> Insert(string text, TextDestination destination, bool useCopiedText = false) {
             for (int i = 0; Native.ModifiersDown() && i < 30; i++) await Task.Delay(30);
-            if (Native.ModifiersDown() || !StillFocused(destination)) throw new InvalidOperationException("Release modifier keys and keep the cursor in place. Your text is ready here.");
+            if (Native.ModifiersDown()) throw new InvalidOperationException("Release modifier keys and keep the cursor in place. Your text is ready here.");
+            uint clipboardSequence = 0;
+            if (useCopiedText) {
+                if (!Clipboard.ContainsText() || Clipboard.GetText() != text) throw new InvalidOperationException("The clipboard changed before insertion. Use Copy text to copy this result again.");
+                clipboardSequence = Native.GetClipboardSequenceNumber();
+            }
+            string expected = await Run(token => {
+                if (!StillFocused(destination)) throw new InvalidOperationException("The app, text field or cursor changed. Your text is ready here; nothing was inserted.");
+                string readback = ExpectedText(text, destination);
+                // A timed-out/queued request must never type later. Recheck focus,
+                // modifiers and clipboard immediately before this single attempt.
+                token.ThrowIfCancellationRequested();
+                if (Native.GetForegroundWindow() != destination.Window || Native.ModifiersDown()) throw new InvalidOperationException("The destination or modifier keys changed before insertion.");
+                if (useCopiedText && Native.GetClipboardSequenceNumber() != clipboardSequence) throw new InvalidOperationException("The clipboard changed before insertion. Use Copy text to copy this result again.");
+                if (useCopiedText) Native.SendPaste(); else Native.SendUnicode(text);
+                return readback;
+            });
+            await Task.Delay(180);
+            if (expected == null) return false;
+            try { return await Run(token => Value(destination.Element) == expected); } catch (Exception) { return false; }
+        }
+        private static string ExpectedText(string text, TextDestination destination) {
+            // Readback is optional. Some editors expose text/cursor ranges with
+            // different newline conventions; that must not block a valid paste.
+            try {
             object patternObject;
-            if (!destination.Element.TryGetCurrentPattern(TextPattern.Pattern, out patternObject))
-                throw new InvalidOperationException("The editor no longer exposes a cursor. Your text is ready here.");
+            if (destination.Caret == null || destination.Before == null || destination.Selection == null ||
+                !destination.Element.TryGetCurrentPattern(TextPattern.Pattern, out patternObject)) return null;
             TextPatternRange prefix = ((TextPattern)patternObject).DocumentRange.Clone();
             prefix.MoveEndpointByRange(TextPatternRangeEndpoint.End, destination.Caret, TextPatternRangeEndpoint.Start);
             int offset = prefix.GetText(-1).Length;
             string before = destination.Before;
             if (before == null || offset > before.Length || offset + destination.Selection.Length > before.Length)
-                throw new InvalidOperationException("The editor's text could not be verified. Copy the result manually.");
-            string expected = before.Substring(0, offset) + text + before.Substring(offset + destination.Selection.Length);
-            Native.SendUnicode(text);
-            await Task.Delay(140);
-            // Exact readback is available to the typing diagnostic; transcript readiness is independent of insertion.
-            try { return Value(destination.Element) == expected; } catch (Exception) { return false; }
+                return null;
+            return before.Substring(0, offset) + text + before.Substring(offset + destination.Selection.Length);
+            } catch (Exception) { return null; }
         }
     }
 }
