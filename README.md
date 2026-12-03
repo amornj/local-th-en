@@ -46,7 +46,7 @@ The package script compiles the AppKit app, freezes a private Python worker, bun
 
 ## Windows
 
-**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.1.4/LocalThEn-Windows-x64.zip)**
+**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.0/LocalThEn-Windows-x64.zip)**
 
 One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B Instruct, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together. Use the ZIP above from Releases; GitHub's source-code ZIP is for developers.
 

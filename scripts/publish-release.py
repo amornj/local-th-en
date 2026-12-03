@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--repo", default="amornj/local-th-en")
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--tag", default="v1.0.0")
+    parser.add_argument("--make-latest", choices=("true", "false", "legacy"), default="true")
     parser.add_argument("--commit")
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--asset", action="append", type=Path, default=[])
@@ -140,7 +141,7 @@ def main():
                     raise
                 print(f"Upload interrupted ({type(error).__name__}); retrying.", flush=True)
                 time.sleep(2)
-    published = github.api(f"releases/{release['id']}", {"draft": False, "make_latest": "true"}, method="PATCH")
+    published = github.api(f"releases/{release['id']}", {"draft": False, "make_latest": args.make_latest}, method="PATCH")
     print(json.dumps({"release": published["html_url"], "tag": published["tag_name"],
                       "assets": [{"name": a["name"], "size": a["size"], "digest": a.get("digest"),
                                   "url": a["browser_download_url"]} for a in published["assets"]]}, indent=2), flush=True)
