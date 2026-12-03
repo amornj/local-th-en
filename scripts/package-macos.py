@@ -2,8 +2,10 @@
 import argparse
 import hashlib
 import importlib.metadata
+import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -77,7 +79,15 @@ def main():
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(path, target)
     shutil.copy2(ROOT / "macos/START-HERE.txt", package / "START-HERE.txt")
-    run("codesign", "--force", "--deep", "--sign", "-", app)
+    # Match Local Wispr's local signing: a stable Apple identity lets macOS
+    # recognize this app across rebuilds. CI without a certificate uses ad hoc.
+    identity = os.environ.get("MACOS_SIGNING_IDENTITY")
+    if identity is None:
+        identities = subprocess.run(["security", "find-identity", "-v", "-p", "codesigning"],
+                                    text=True, capture_output=True, check=True).stdout
+        match = re.search(r'([A-Fa-f0-9]{40}) "(?:Developer ID Application|Apple Development):', identities)
+        identity = match[1] if match else "-"
+    run("codesign", "--force", "--deep", "--sign", identity, app)
     run("codesign", "--verify", "--deep", "--strict", app)
     run("swiftc", "-swift-version", "5", ROOT / "macos/Sources/DictationKeys.swift",
         ROOT / "macos/Sources/SpeechService.swift", ROOT / "macos/Tests/Service/main.swift",

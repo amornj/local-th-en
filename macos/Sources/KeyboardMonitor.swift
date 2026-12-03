@@ -37,6 +37,7 @@ final class KeyboardMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        if InsertionEvents.isOwn(event) { return Unmanaged.passUnretained(event) }
         let key = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         if type == .flagsChanged, let hotkey = DictationHotkey(rawValue: key) {
             let result = keys.handle(key: key, down: event.flags.rawValue & hotkey.deviceMask != 0, enabled: enabled)

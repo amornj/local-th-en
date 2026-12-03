@@ -4,6 +4,9 @@ LOCAL TH-EN FOR macOS
 2. Enable Microphone and Accessibility using the buttons in the app.
    In System Settings > Privacy & Security > Accessibility, enable Local TH-EN.
    The app detects permission changes automatically; reopen it if macOS asks.
+   The window reports Accessibility, Input Monitoring, shortcuts and text-event
+   access separately. If shortcuts are unavailable, use Input Monitoring to
+   request listening access. Accessibility controls insertion into other apps.
 3. Wait for Ready when you are. All three models load from inside the app.
 4. Click a text field in another app.
    Hold LEFT CONTROL for Thai, speak, and release the key.
@@ -30,14 +33,25 @@ when completed text is ready, including while the window is hidden. Text is copi
 default. If automatic insertion is unavailable, press Command+V. Copy text works
 manually. Preferences can disable copying or insertion independently.
 
-Automatic insertion uses a direct Accessibility write where supported, then
-automatic Command+V paste for browser/custom text editors with read-only selected
-text attributes. It checks the original text field, text and cursor wherever
+Automatic insertion uses Local Wispr's approach: Accessibility selected-text
+replacement, then a value replacement that preserves surrounding text, then
+individual Unicode characters through the macOS input stream. It verifies AX
+writes before falling back, including writes silently ignored by web editors.
+It checks the original text field, text and cursor wherever
 exposed. Typing or clicking in another app while recording/processing cancels
 insertion. Switching to an unrelated app never steals focus back. Password and
-explicitly read-only fields are excluded. When copying is off, paste temporarily
-uses the clipboard and restores its previous contents unless you copy something
-newer. Incomplete English cleanup is kept for review and never inserted.
+explicitly read-only fields are excluded. Insertion does not use the clipboard
+or send Return. Multiline/control text requires writable Accessibility access.
+"Text inserted and confirmed" means the result was read back from the field.
+Editors without readable text report "Text sent". Failed or partial edits show
+a reason; check the destination before trying again to avoid duplicate text.
+Incomplete English cleanup is kept for review and never inserted.
+
+TEST WITHOUT RECORDING: Choose Test text insertion in the window or menu bar.
+You have 10 seconds to click a text field in another app. A short Thai, English
+and emoji sample is inserted, and the app reports whether it could confirm it.
+Cancel test stops the countdown. No microphone or model recognition is used,
+and the sample does not replace your clipboard.
 
 UPDATING: Quit the previous version and replace the app in Applications. If
 shortcuts/insertion do not work despite Accessibility showing enabled, remove
