@@ -10,6 +10,14 @@ namespace LocalThEn {
             catch (Exception ex) { Console.Error.WriteLine("Verification failed: " + ex); return 1; }
         }
         private static async Task Run(string[] args) {
+            // Check the package even when a system-wide VC++ installation would
+            // allow the models to load and mask an incomplete portable bundle.
+            foreach (string directory in new[] { "runtime/python", "tools/llama" }) {
+                foreach (string name in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" }) {
+                    string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, directory, name);
+                    if (!File.Exists(path)) throw new Exception("Portable Visual C++ runtime is missing: " + path);
+                }
+            }
             var settings = new Settings(); settings.Discover();
             string root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
             foreach (string path in new[] { settings.PythonPath, settings.SpeechModelPath, settings.EnglishModelPath, settings.ServerPath, settings.ModelPath }) {

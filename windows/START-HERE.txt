@@ -1,4 +1,4 @@
-LOCAL TH-EN — WINDOWS OFFLINE DICTATION
+LOCAL TH-EN v1.2.1 — WINDOWS OFFLINE DICTATION
 
 1. Extract ALL files from LocalThEn-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Ready when you are".
@@ -20,6 +20,8 @@ locally. This also applies to the Thai microphone preview. The option is off
 by default and remembered. Review translations before using them.
 
 ALL MODELS AND RUNTIMES ARE INCLUDED
+v1.2.1 includes the Microsoft C++ runtime beside both Python and llama-server.
+No separate Visual C++ runtime installation is needed for this package.
 No separate model download, Python installation, Ollama, account or API key.
 No internet connection is required to use the extracted app.
 Models load at startup and stay in memory while paused or in the tray.

@@ -36,17 +36,21 @@ if ($RuntimeDirectory) {
     & $PythonPath (Join-Path $PSScriptRoot 'package-python.py') $pythonOutput
     if ($LASTEXITCODE -ne 0) { throw 'Private Python packaging failed.' }
 }
-foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','vcomp140.dll')) {
-    $dll = Join-Path $env:WINDIR "System32\$name"
-    if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
-    Copy-Item -LiteralPath $dll -Destination $pythonOutput -Force
-}
 foreach ($folder in @('models','licenses')) { Copy-Item -LiteralPath (Join-Path $projectRoot $folder) -Destination $OutputDirectory -Recurse -Force }
 $llamaOutput = Join-Path $OutputDirectory 'tools\llama'
 New-Item -ItemType Directory -Force -Path $llamaOutput | Out-Null
 # This pinned modular build needs its CPU backend DLLs alongside the server executable.
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $projectRoot 'tools\llama') -File) {
     if ($item.Extension -eq '.dll' -or $item.Name -in @('llama-server.exe','LICENSE')) { Copy-Item -LiteralPath $item.FullName -Destination $llamaOutput -Force }
+}
+# Each native executable needs its own app-local C++ runtime. A system-wide
+# installation on the build PC can otherwise hide missing llama dependencies.
+foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','vcomp140.dll')) {
+    $dll = Join-Path $env:WINDIR "System32\$name"
+    if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
+    foreach ($destination in @($pythonOutput, $llamaOutput)) {
+        Copy-Item -LiteralPath $dll -Destination $destination -Force
+    }
 }
 $verifyArgs = @()
 if ($ReuseRunningQwen) { $verifyArgs += '--reuse-qwen' }
