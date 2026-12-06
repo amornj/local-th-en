@@ -1,87 +1,63 @@
-LOCAL TH-EN FOR macOS
+LOCAL TH-EN BASIC v1.3.2 FOR macOS
 
-1. Drag Local TH-EN.app into Applications, then open it.
-2. Enable Microphone and Accessibility using the buttons in the app.
-   In System Settings > Privacy & Security > Accessibility, enable Local TH-EN.
-   The app detects permission changes automatically; reopen it if macOS asks.
-   The window reports Accessibility, Input Monitoring, shortcuts and text-event
-   access separately. If shortcuts are unavailable, use Input Monitoring to
-   request listening access. Accessibility controls insertion into other apps.
-3. Wait for Ready when you are. All three models load from inside the app.
-4. Click a text field in another app.
-   Hold LEFT CONTROL for Thai, speak, and release the key.
-   Hold LEFT OPTION for English, speak, and release the key.
+INSTALL
+Choose arm64 for Apple Silicon (M1 or newer), or x86_64 for Intel.
+Requires macOS 14 or later. Extract the ZIP, drag Local TH-EN.app to
+Applications, and open it. All models and runtimes are included.
+No Python, Ollama, account or internet connection is needed to run.
 
-Open Settings from the window, app menu (Command+,), or menu bar menu to change
-each hotkey independently. Choose left/right Control, Option, Command or Shift.
-Save settings applies and remembers the keys immediately; each must be different.
-Restore defaults chooses Left Control for Thai and Left Option for English.
-Pause restores normal use of selected keys. The first held key owns the recording.
-Visible Record Thai and Record English buttons provide click-to-start/click-to-stop
-recording. The active button pulses red and reads Stop Thai or Stop English.
-It also pulses when recording with a shortcut. Reduce Motion keeps the active
-button red without animation. Microphone is required.
-To insert from a Record button, click the destination text field before opening
-Local TH-EN. After Stop, the app returns to that field and inserts the text.
-Without Accessibility permission the buttons still provide a preview to copy.
-Recordings stop after two minutes. English goes through Qwen punctuation/grammar
-cleanup; Thai uses Typhoon's original Unicode normalization.
+Enable Microphone and Accessibility using the app buttons. If shortcuts are
+unavailable, use Input Monitoring. Wait until the local models are ready.
+Default hold-to-speak keys: LEFT CONTROL for Thai, LEFT OPTION for English.
+Settings (Command+,) changes either hotkey. Pause restores normal key use.
 
-AUTO TRANSLATE THAI TO ENGLISH: Enable this checkbox in the main window before
-recording Thai. Typhoon recognizes your speech, then the bundled Qwen2.5 model
-translates the completed transcript into English. The English result is shown,
-copied and inserted according to your preferences. This runs entirely offline.
-The checkbox defaults to off, remembers your choice, and cannot change during a
-recording or processing. English recordings keep their usual cleanup.
-Translation adds processing time. Review names, numbers and meaning: the small
-model can make translation mistakes. Failed, incomplete or untranslated output
-keeps the original Thai transcript visible for manual copying, with an error
-status and no automatic copying/insertion or green completion flash.
+WORKSPACE
+Choose Speak Thai or Speak English, then click the microphone to start/stop.
+The microphone changes to a stop symbol while recording. Whisper previews
+English about every 3 seconds; previews are drafts. The complete recording
+is recognized again, shown, then cleaned by ChindaMT 0.8B. Thai recognition
+uses Typhoon Nemotron and converts common spoken cardinal numbers to digits.
+Recordings stop after two minutes.
 
-The menu bar indicator is yellow with TH or EN while recording, orange with an
-ellipsis while processing, and flashes green with a checkmark for half a second
-when completed text is ready, including while the window is hidden. Text is copied by
-default. If automatic insertion is unavailable, press Command+V. Copy text works
-manually. Preferences can disable copying or insertion independently.
+Choose Transcript or Translation before or after recording. Thai translates
+to English; English translates to Thai after cleanup. Switching to Transcript
+restores the original without back-translation. Translation edits are kept
+until the source is edited, when the cached translation is invalidated.
+Review names, numbers and meaning; a small local model can make mistakes.
+Failed processing keeps the original text and does not insert it.
 
-Automatic insertion uses Local Wispr's approach: Accessibility selected-text
-replacement, then a value replacement that preserves surrounding text, then
-individual Unicode characters through the macOS input stream. It verifies AX
-writes before falling back, including writes silently ignored by web editors.
-It checks the original text field, text and cursor wherever
-exposed. Typing or clicking in another app while recording/processing cancels
-insertion. Switching to an unrelated app never steals focus back. Password and
-explicitly read-only fields are excluded. Insertion does not use the clipboard
-or send Return. Multiline/control text requires writable Accessibility access.
-"Text inserted and confirmed" means the result was read back from the field.
-Editors without readable text report "Text sent". Failed or partial edits show
-a reason; check the destination before trying again to avoid duplicate text.
-Incomplete English cleanup is kept for review and never inserted.
+Edit the note, Copy it, or Save it as UTF-8 text. Add to scratchpad inserts at
+the scratchpad cursor and preserves existing text, including a highlighted
+selection. Command+Z undoes an insertion. Copy all and Save act on scratchpad.
+Save notes and scratchpad before quitting; they are held in memory.
 
-TEST WITHOUT RECORDING: Choose Test text insertion in the window or menu bar.
-You have 10 seconds to click a text field in another app. A short Thai, English
-and emoji sample is inserted, and the app reports whether it could confirm it.
-Cancel test stops the countdown. No microphone or model recognition is used,
-and the sample does not replace your clipboard.
+AUTOMATIC INSERTION
+Click a destination text field in another app, hold a shortcut, speak,
+then release. For microphone-button sessions, click the destination field
+before bringing Local TH-EN to the front. After Stop the app returns to the
+captured field. English output gets exactly one trailing space for the next
+dictation; note text and manual Copy do not add this space.
 
-UPDATING: Quit the previous version and replace the app in Applications. If
-shortcuts/insertion do not work despite Accessibility showing enabled, remove
-the old Local TH-EN entry from System Settings > Privacy & Security > Accessibility,
-then add and enable the updated app again.
+Insertion tries Accessibility selected-text replacement, value replacement,
+then Unicode text events. It checks focus, cursor and text where available.
+Typing or changing the destination cancels insertion. Password and read-only
+fields are excluded. It never sends Return. If insertion is unavailable,
+use Command+V with automatic copying enabled, or Copy the note manually.
+Test text insertion gives 10 seconds to click an editor, then sends a sample.
 
-Closing the window leaves the app in the menu bar. Choose Quit Local TH-EN to exit
-and unload its models. Pause keeps models loaded. Audio stays in memory; no audio
-or transcript history is saved. Only hotkeys, translation and copying/insertion preferences
-are saved in macOS defaults.
+UPDATES AND FIRST LAUNCH
+Quit the previous app before replacing it in Applications. If Accessibility
+shows enabled but insertion or shortcuts fail, remove the old Local TH-EN
+entry and add the new app in System Settings > Privacy & Security.
 
-Choose the arm64 download for Apple Silicon (M1 or newer), or x86_64 for Intel.
-The main window shows the installed version and build number beside its heading.
-Requires macOS 14 or later. No Python, Ollama, account or internet is needed to run.
+This app is ad-hoc signed, not Apple-notarized. If macOS blocks the first
+launch, try opening it, then use System Settings > Privacy & Security >
+Open Anyway for this app. Download only from:
+https://github.com/amornj/local-th-en/releases
+No system-wide security changes are needed. Release checksums are included.
 
-This build is ad-hoc signed, not Apple-notarized. On first launch after downloading,
-macOS may block it. Try opening the app, then go to System Settings > Privacy &
-Security > Open Anyway and confirm. Do this only for the app downloaded from
-https://github.com/amornj/local-th-en/releases . No system-wide security changes
-are needed. SHA-256 checksum files are included in the release.
-
-Keep the app bundle intact. Third-party licenses are inside Contents/Resources.
+Closing the window leaves the app in the menu bar. Quit unloads the models.
+Pause keeps them resident. Audio stays in memory; no recording history is
+saved. Preferences are saved locally. ChindaMT uses an authenticated private
+loopback port; it is not exposed to other computers. CPU-only, 2 threads per
+model. Keep the app bundle intact; licenses are in Contents/Resources.
