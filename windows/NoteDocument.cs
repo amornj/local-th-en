@@ -8,6 +8,7 @@ namespace LocalThEn {
         internal string Transcript { get; private set; }
         internal string Translation { get; private set; }
         internal bool Translated { get; private set; }
+        internal string OutputLanguage { get { return Translated ? (Language == "th" ? "en" : "th") : Language; } }
         internal string Text { get { return Translated ? Translation ?? "" : Transcript; } }
         internal NoteDocument(string language, string transcript) {
             Language = language == "en" ? "en" : "th"; Transcript = transcript ?? "";

@@ -323,14 +323,17 @@ namespace LocalThEn {
                     try { TextDestination captured = await destinationCapture; if (!destinationCancelled) destination = captured; }
                     catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
                 }
-                bool copied = settings.AutoCopy && CopyText();
+                // The clipboard paste path and Unicode typing must use the
+                // same payload, while the editable note keeps its clean text.
+                string insertionText = destination != null ? TextInsertion.FormatDictation(text, note.OutputLanguage) : text;
+                bool copied = settings.AutoCopy && CopyText(insertionText);
                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
                 detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  GPU";
                 if (destination != null) {
                     TextDestination target = destination; destination = null; destinationCapture = null;
                     try {
-                        bool confirmed = await TextInsertion.Insert(text, target, copied);
+                        bool confirmed = await TextInsertion.Insert(insertionText, target, copied);
                         if (exiting) return;
                         error.Text = clipboardWarning;
                         detail.Text += confirmed ? "  ·  Text inserted and confirmed" : "  ·  Text sent; check the destination";
@@ -379,9 +382,10 @@ namespace LocalThEn {
                 if (!exiting && generation == destinationGeneration && destination == target && !focused) CancelDestination();
             } finally { checkingDestination = false; }
         }
-        private bool CopyText() {
-            if (output.TextLength == 0) return false;
-            try { Clipboard.SetText(output.Text); detail.Text = "Note copied."; return true; }
+        private bool CopyText(string value = null) {
+            string text = value ?? output.Text;
+            if (text.Length == 0) return false;
+            try { Clipboard.SetText(text); detail.Text = "Note copied."; return true; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {

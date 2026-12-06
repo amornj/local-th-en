@@ -86,7 +86,9 @@ namespace LocalThEn {
                 calls++; return Task.FromResult(language == "th" ? "Hello." : "สวัสดี");
             };
             var note = new NoteDocument("th", "สวัสดี");
+            Check(note.OutputLanguage == "th", "Thai transcript insertion keeps Thai output semantics");
             await note.Show(true, translate); note.Edit("Hello, edited.");
+            Check(note.OutputLanguage == "en", "Thai-to-English translation is identified as English output");
             await note.Show(false, translate);
             Check(note.Text == "สวัสดี" && calls == 1, "returning to transcript restores the original without inverse translation");
             await note.Show(true, translate);
@@ -94,8 +96,10 @@ namespace LocalThEn {
             await note.Show(false, translate); note.Edit("สวัสดีครับ"); await note.Show(true, translate);
             Check(calls == 2 && note.Transcript == "สวัสดีครับ", "editing the transcript invalidates the stale translation");
             var english = new NoteDocument("en", "Hello."); await english.Show(true, translate);
+            Check(english.OutputLanguage == "th", "English-to-Thai translation keeps Thai output semantics");
             Check(english.Text == "สวัสดี" && english.Language == "en", "post-generation conversion follows the note's original language");
             await english.Show(false, translate);
+            Check(english.OutputLanguage == "en", "returning to English transcript restores English insertion semantics");
             var failed = new NoteDocument("th", "ต้นฉบับ"); bool rejected = false;
             try { await failed.Show(true, (text, language) => { throw new InvalidOperationException("offline"); }); }
             catch (InvalidOperationException) { rejected = true; }
@@ -176,6 +180,13 @@ namespace LocalThEn {
                 Check(Settings.CpuThreads == 2, "CPU audio processing threads remain fixed at two");
 
                 string insertionWarning;
+                Check(TextInsertion.FormatDictation("Hello.", "en") == "Hello. ", "English auto-insertion adds one trailing space");
+                Check(TextInsertion.FormatDictation("Hello.   ", "en") == "Hello. ", "English auto-insertion never duplicates trailing spaces");
+                Check(TextInsertion.FormatDictation("First.", "en") + TextInsertion.FormatDictation("Second.", "en") == "First. Second. ", "consecutive English recordings stay separated");
+                Check(TextInsertion.FormatDictation("สวัสดี", "th") == "สวัสดี", "Thai insertion gains no extra English separator");
+                Check(TextInsertion.FormatDictation("", "en") == "" && TextInsertion.FormatDictation(null, "en") == null, "empty output never inserts a stray space");
+                var spacedEvents = Native.UnicodeEvents(TextInsertion.FormatDictation("Hello 🩺", "en"));
+                Check(spacedEvents[spacedEvents.Length - 2].data.keyboard.scan == ' ', "Unicode typing sends the same trailing separator as clipboard paste");
                 Check(TextInsertion.SupportsInsertion(ControlType.Edit, false, false, true, false), "multiline text editors without ValuePattern support automatic insertion");
                 Check(TextInsertion.SupportsInsertion(ControlType.Document, false, false, true, false), "writable document editors still support automatic insertion");
                 Check(!TextInsertion.SupportsInsertion(ControlType.Edit, false, false, true, true) &&

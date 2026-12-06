@@ -1,6 +1,6 @@
 # Advance branch
 
-This branch builds **Local TH-EN Advance v2.1.0**, the personal Windows GPU app with editable notes, a scratchpad, live English previews, Typhoon, Bark Clean and ChindaMT, plus translation in both directions. See [Advance instructions](README-ADVANCE.md). The original CPU/macOS documentation below describes the stable `main` branch.
+This branch builds **Local TH-EN Advance v2.1.1**, the personal Windows GPU app with editable notes, a scratchpad, live English previews, Typhoon, Bark Clean and ChindaMT, plus translation in both directions. See [Advance instructions](README-ADVANCE.md). The original CPU/macOS documentation below describes the stable `main` branch.
 
 # Local TH-EN for Windows and macOS
 

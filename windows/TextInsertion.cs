@@ -69,6 +69,10 @@ namespace LocalThEn {
         public TextPatternRange Caret;
     }
     public static class TextInsertion {
+        internal static string FormatDictation(string text, string outputLanguage) {
+            if (outputLanguage != "en" || String.IsNullOrWhiteSpace(text)) return text;
+            return text.TrimEnd(' ') + " ";
+        }
         // Keep UIA objects and their ranges on one long-lived MTA thread. Calling
         // providers from the WinForms STA can stall or re-enter the app's UI.
         private static readonly BlockingCollection<Action> work = new BlockingCollection<Action>();

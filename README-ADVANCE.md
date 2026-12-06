@@ -1,8 +1,8 @@
-# Local TH-EN Advance v2.1.0
+# Local TH-EN Advance v2.1.1
 
 A portable Windows dictation app for a personal NVIDIA GPU PC. All three models and private runtimes are bundled. After extraction, it works offline without Python, Ollama, an account or an API key.
 
-Download **Get-Advance-v2.1.0.zip** from the [Advance v2.1.0 release](https://github.com/amornj/local-th-en/releases/tag/advance-v2.1.0). Extract it, then run `Download-Advance.exe` to download the verified parts and assemble the complete app ZIP. Extract that ZIP and open `LocalThEn.exe`. The complete ZIP is about 5.6 GB; the extracted app is about 7.1 GB. GitHub's per-file limit requires the split download.
+Download **Get-Advance-v2.1.1.zip** from the [Advance v2.1.1 release](https://github.com/amornj/local-th-en/releases/tag/advance-v2.1.1). Extract it, then run `Download-Advance.exe` to download the verified parts and assemble the complete app ZIP. Extract that ZIP and open `LocalThEn.exe`. The complete ZIP is about 5.6 GB; the extracted app is about 7.1 GB. GitHub's per-file limit requires the split download.
 
 | Hold to speak | Processing |
 | --- | --- |
@@ -25,6 +25,8 @@ Settings still provides independent Thai and English hotkeys, microphone selecti
 
 With automatic copying enabled, insertion uses one `Ctrl+V` in the original focused field. With copying off, it sends Unicode typing without changing the clipboard. Field checks run on a separate background thread. Changing the destination, its text or an exposed cursor cancels insertion; the app keeps the completed result for manual copying. Tools → Test typing tests insertion with a Thai/English/emoji sample after a ten-second countdown.
 
+English automatic insertion ends with exactly one regular space, including English transcripts and Thai-to-English translations, so the next recording starts with word spacing. Both clipboard paste and Unicode typing use that same text. The note and manual Copy action retain the clean text for editing and saving.
+
 Settings has two independent translation checkboxes:
 
 - **Auto translate Thai to English**: Thai dictation → ChindaMT 0.8B → English.
@@ -38,7 +40,7 @@ Typhoon retains the current Thai behavior; no Thai grammar rewriting is added. B
 
 Windows 10/11 x64, .NET Framework 4.8, an NVIDIA CUDA GPU and a compatible installed NVIDIA driver. The first verified target is an RTX 5070 Ti with 16 GB VRAM. Typhoon's neural inference and Bark run on CUDA; Chinda's GGUF model is fully offloaded through llama.cpp Vulkan. Models stay resident while paused or in the tray. There is no automatic CPU model fallback. CPU work includes the window, microphone input, token handling, audio feature extraction and shape bookkeeping.
 
-Keep the complete extracted folder together. The app window and title show **Advance v2.1.0**. Preferences are stored separately in `%LOCALAPPDATA%/LocalThEnAdvance`, and its translation server uses loopback port **18395**.
+Keep the complete extracted folder together. The app window and title show **Advance v2.1.1**. Preferences are stored separately in `%LOCALAPPDATA%/LocalThEnAdvance`, and its translation server uses loopback port **18395**.
 
 If an existing ZIP reports **VCRUNTIME140.dll** or **MSVCP140.dll was not found** for `llama-server.exe`, quit Advance and install or repair the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe), restarting Windows if requested. For an offline repair without installation, copy `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` and `vcomp140.dll` from `runtime\python` into `tools\llama`, then reopen the app. New packages place the runtime DLLs beside both native executables, and the portable verifier checks that both copies are present.
 

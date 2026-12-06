@@ -1,4 +1,4 @@
-LOCAL TH-EN ADVANCE v2.1.0 — WINDOWS GPU DICTATION
+LOCAL TH-EN ADVANCE v2.1.1 — WINDOWS GPU DICTATION
 
 Extract the COMPLETE ZIP, then open LocalThEn.exe.
 Wait for all three GPU models to become ready. First startup may take longer.
@@ -12,6 +12,8 @@ Right Ctrl — English: Bark Clean recognition and cleanup in one model
 
 Click a text field in another app, hold the corresponding key, speak and release.
 Settings changes the keys, microphone, copying, insertion and default language.
+English automatic insertion adds one trailing space, for English transcripts
+and Thai-to-English translations, so consecutive recordings stay separated.
 
 ON-SCREEN RECORDING AND NOTES
 Choose Speak Thai or Speak English, then Transcript or Translation.
