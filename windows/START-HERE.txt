@@ -1,8 +1,13 @@
-LOCAL TH-EN v1.2.2 - WINDOWS OFFLINE DICTATION
+LOCAL TH-EN v1.2.3 - WINDOWS OFFLINE DICTATION
 
 1. Extract ALL files from LocalThEn-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Ready when you are".
 3. Click a text field in another app, hold your shortcut, speak, then release.
+
+CURSOR INSERTION
+v1.2.3 supports writable multiline editors and checks the destination in the
+background. With copying on, it uses one Ctrl+V at the cursor. With copying
+off, it types Unicode. Tools > Test typing tests the same path after 10 seconds.
 
 DEFAULT SHORTCUTS
 Right Alt  — Thai (Typhoon Nemotron 0.6B INT8)

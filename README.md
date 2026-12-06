@@ -46,7 +46,7 @@ The package script compiles the AppKit app, freezes a private Python worker, bun
 
 ## Windows
 
-**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.2/LocalThEn-Windows-x64.zip)**
+**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.3/LocalThEn-Windows-x64.zip)**
 
 One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B Instruct, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together. Use the ZIP above from Releases; GitHub's source-code ZIP is for developers.
 
@@ -73,7 +73,7 @@ The microphone button records a preview in the app; Settings chooses its languag
 
 The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. It flashes **green for 0.5 seconds as soon as the completed, cleaned text is ready**. Green means text has been generated, regardless of automatic insertion. If you do not see the text in your app, press **Ctrl+V**. If automatic copying is disabled, open Local TH-EN and use **Copy text** first. Silence or failed cleanup does not flash green.
 
-Automatic insertion uses writable Windows UI Automation text fields. Changing the destination, selection, or cursor cancels insertion and keeps text for copying. Password and read-only fields are excluded. Custom editors or elevated apps may require copying. The app inserts Unicode without using the clipboard or pressing Enter. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible.
+Automatic insertion supports writable Windows UI Automation text fields, including multiline editors. With automatic copying enabled, it pastes once at the focused cursor using Ctrl+V. With copying off, it types Unicode without changing the clipboard. Editor checks run in the background so they do not stall recording or shortcut release. Changing the destination, its text or an exposed cursor cancels insertion and keeps the result available for copying. Password and read-only fields are excluded. Elevated apps may require manual copying. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible. **Tools → Test typing…** tests the same insertion path with a Thai/English/emoji sample after a ten-second countdown.
 
 **Word for the web:** its custom browser editor can appear as a container rather than a writable text field with a verifiable cursor. This version cannot automatically insert unless Windows exposes the text and selection required by the checks above. This is a limitation of the app's current insertion method; ordinary paste is supported by Word for the web. Keep Word in **Editing** mode, click the document body, and press **Ctrl+V** after recording. See [Microsoft's copy and paste guidance](https://support.microsoft.com/en-us/word/copy-and-paste-in-office-for-the-web).
 
