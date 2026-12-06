@@ -1,4 +1,4 @@
-LOCAL TH-EN v1.2.1 — WINDOWS OFFLINE DICTATION
+LOCAL TH-EN v1.2.2 - WINDOWS OFFLINE DICTATION
 
 1. Extract ALL files from LocalThEn-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Ready when you are".
@@ -11,6 +11,7 @@ Right Ctrl — English (Whisper recognition + Qwen2.5 0.5B cleanup)
 Open Settings to change each shortcut. Use a different key for each mode.
 Save applies your shortcuts immediately and remembers them at the next launch.
 Choose the Thai or English shortcut for each recording.
+Thai cardinal numbers such as แปดสิบห้า become 85 automatically.
 Caps Lock works normally unless you assign it to Thai or English.
 CPU inference is fixed at 2 threads; no adjustment is required.
 
@@ -20,8 +21,10 @@ locally. This also applies to the Thai microphone preview. The option is off
 by default and remembered. Review translations before using them.
 
 ALL MODELS AND RUNTIMES ARE INCLUDED
-v1.2.1 includes the Microsoft C++ runtime beside both Python and llama-server.
-No separate Visual C++ runtime installation is needed for this package.
+v1.2.2 includes MSVCP140_1.dll needed by the CPU speech runtime, as well as
+the existing Microsoft C++ DLLs beside Python and llama-server.
+If CPU speech still fails, check the startup error detail and install or repair
+the Microsoft Visual C++ x64 Redistributable if required.
 No separate model download, Python installation, Ollama, account or API key.
 No internet connection is required to use the extracted app.
 Models load at startup and stay in memory while paused or in the tray.
