@@ -1,0 +1,76 @@
+name: Publish Windows v1.2.2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows-v1.2.2.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-v1.2.2
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recover verified v1.2.1 models and isolated runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Select-String -Quiet -LiteralPath windows/AppVersion.cs -SimpleMatch 'Number = "1.2.2"')) {
+            throw 'Only Windows v1.2.2 can be published by this workflow.'
+          }
+          gh release view v1.2.2 --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'v1.2.2 already exists; refusing to overwrite it.' }
+          New-Item -ItemType Directory -Path .build/release | Out-Null
+          gh release download v1.2.1 --pattern LocalThEn-Windows-x64.zip --dir .build/release
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to download the previous runtime.' }
+          $hash = (Get-FileHash .build/release/LocalThEn-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne 'b405d4a30732c5382fd983411b47a008c7fca064985fffd33802e8310980fd88') {
+            throw 'Previous release checksum mismatch.'
+          }
+          Expand-Archive .build/release/LocalThEn-Windows-x64.zip -DestinationPath .build/release/staging
+      - name: Build and check the complete CPU app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = (Resolve-Path .build/release/staging/LocalThEn-Windows-x64).Path
+          foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','vcomp140.dll')) {
+            foreach ($folder in @('runtime/python','tools/llama')) {
+              Copy-Item -LiteralPath "$env:WINDIR/System32/$name" -Destination "$app/$folder" -Force
+            }
+          }
+          ./scripts/build-windows.ps1 -Test -OutputDirectory $app
+          & "$app/runtime/python/python.exe" -I -B Tests/SpeechUnitTests.py
+          if ($LASTEXITCODE -ne 0) { throw 'Speech unit tests failed.' }
+          & "$app/VerifyLocalThEn.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Portable verification failed.' }
+          & "$app/runtime/python/python.exe" -I -B Tests/SpeechProtocolTests.py "$app/models/typhoon-nemotron-int8" "$app/models/whisper-tiny" "$app/speech_worker.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Speech protocol verification failed.' }
+      - name: Package, verify and publish
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = (Resolve-Path .build/release/staging/LocalThEn-Windows-x64).Path
+          $out = Join-Path (Resolve-Path .build/release).Path 'output'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = Join-Path $out 'LocalThEn-Windows-x64.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($app, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$zip.sha256", "$hash  LocalThEn-Windows-x64.zip`n", [Text.Encoding]::ASCII)
+          Expand-Archive $zip -DestinationPath .build/release/verified
+          & .build/release/verified/LocalThEn-Windows-x64/VerifyLocalThEn.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Extracted app verification failed.' }
+          gh release create v1.2.2 "$zip" "$zip.sha256" --target "$env:GITHUB_SHA" --title 'Local TH-EN v1.2.2 - Complete offline Windows app' --notes 'Thai cardinal numbers now convert to digits (แปดสิบห้า → 85). Bundles the missing MSVCP140_1.dll required by CPU speech ONNX Runtime and reports actionable startup errors. Qwen2.5 0.5B and all models remain bundled. Extract the full ZIP to a new folder. Ambiguous number words may be preserved.' --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
