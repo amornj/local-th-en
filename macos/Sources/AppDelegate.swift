@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import ApplicationServices
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate {
     private var statusItem: NSStatusItem!
     private var window: NSWindow!
     private let statusLabel = NSTextField(labelWithString: "Loading bundled models…")
@@ -14,6 +14,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsOpen = false
     private var hotkeys = HotkeyConfiguration.load()
     private let transcript = NSTextView()
+    private let scratchpad = NSTextView()
+    private let outputLabel = NSTextField(labelWithString: "Text · Editable")
+    private let scratchCount = NSTextField(labelWithString: "0 characters · Editable")
+    private let languagePicker = NSSegmentedControl(labels: ["ก  Speak Thai", "Aa  Speak English"], trackingMode: .selectOne, target: nil, action: nil)
+    private let outputPicker = NSSegmentedControl(labels: ["Transcript", "Translation → EN"], trackingMode: .selectOne, target: nil, action: nil)
+    private let microphone = MicrophoneButton(frame: .zero)
+    private var selectedLanguage: DictationMode = .thai
+    private var note = NoteDocument()
+    private var rendering = false
+    private var workspaceTranslation = false
+    private var translationSelected = false
+    private var recordTranslation = false
     private let recordThai = RecordingButton(language: "Thai")
     private let recordEnglish = RecordingButton(language: "English")
     private let pauseButton = NSButton(title: "Pause", target: nil, action: nil)
@@ -49,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             other.activate(options: []); NSApp.terminate(nil); return
         }
         UserDefaults.standard.register(defaults: ["autoCopy": true, "autoInsert": true, "autoTranslateThai": false])
+        selectedLanguage = UserDefaults.standard.string(forKey: "previewLanguage") == "en" ? .english : .thai
+        note = NoteDocument(language: selectedLanguage)
+        translationSelected = UserDefaults.standard.bool(forKey: selectedLanguage == .thai ? "autoTranslateThai" : "autoTranslateEnglish")
         keyboard.configure(hotkeys)
         makeMenu(); makeWindow(); updateShortcutLabels()
         keyboard.changed = { [weak self] mode, down in
@@ -69,11 +84,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                            color: self.paused ? .secondaryLabelColor : .systemBlue)
             self.updatePermissions()
         }
-        speech.onPartial = { [weak self] text in self?.transcript.string = text }
+        speech.onPartial = { [weak self] text in
+            guard let self, self.recording != nil || self.processing else { return }
+            self.render(text)
+        }
+        speech.onPhase = { [weak self] phase in self?.outputLabel.stringValue = phase }
         speech.onResult = { [weak self] response in self?.completed(response) }
         speech.onError = { [weak self] error in
             guard let self else { return }; self.recorder.stop(); self.captureTimer?.invalidate()
-            self.recording = nil; self.processing = false; self.ready = false; self.destination = nil
+            self.recording = nil; self.processing = false; self.workspaceTranslation = false; self.ready = false; self.destination = nil
             self.setStatus(error, color: .systemRed)
         }
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.updatePermissions() }
@@ -82,6 +101,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontmostChanged(_:)),
             name: NSWorkspace.didActivateApplicationNotification, object: nil)
         rememberExternalApplication(NSWorkspace.shared.frontmostApplication)
+        if CommandLine.arguments.contains("--ui-smoke") {
+            render("I need the report by Friday. The total is 85.")
+            scratchpad.string = "Meeting notes\n\nวันนี้อากาศดี — The weather is good today."
+            setStatus("Click to record", color: WorkspaceTheme.accent)
+            showWindow()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.window.contentView?.layoutSubtreeIfNeeded()
+                if let content = self.window.contentView,
+                   let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                    content.cacheDisplay(in: content.bounds, to: bitmap)
+                    if let data = bitmap.representation(using: .png, properties: [:]),
+                       let index = CommandLine.arguments.firstIndex(of: "--ui-smoke"), index + 1 < CommandLine.arguments.count {
+                        try? data.write(to: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+                    }
+                }
+                NSApp.terminate(nil)
+            }
+            return
+        }
         updatePermissions(); showWindow(); speech.load()
     }
 
@@ -94,6 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: "Quit Local TH-EN", action: #selector(quit), keyEquivalent: "q").target = self
         let editItem = NSMenuItem(); mainMenu.addItem(editItem)
         let edit = NSMenu(title: "Edit"); editItem.submenu = edit
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = mainMenu
@@ -115,68 +158,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makeWindow() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 760),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Local TH-EN"; window.delegate = self
-        window.minSize = NSSize(width: 620, height: 740)
+        let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.2"
+        window.title = "Local TH-EN / Basic v\(release)"; window.delegate = self
+        window.minSize = NSSize(width: 880, height: 760)
         window.isReleasedWhenClosed = false; window.center()
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = WorkspaceTheme.paper
         guard let content = window.contentView else { return }
-        let title = NSTextField(labelWithString: "Your voice. Your Mac.")
-        title.font = .systemFont(ofSize: 27, weight: .semibold)
-        let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
-        let version = NSTextField(labelWithString: "Version \(release) (build \(build))")
-        version.font = .systemFont(ofSize: 12); version.textColor = .secondaryLabelColor
-        let heading = row([title, version]); heading.alignment = .firstBaseline
-        let subtitle = NSTextField(labelWithString: "Thai and English dictation, entirely offline.")
-        subtitle.textColor = .secondaryLabelColor
-        shortcutLabel.font = .systemFont(ofSize: 15, weight: .medium)
-        statusLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        statusLabel.lineBreakMode = .byWordWrapping; statusLabel.maximumNumberOfLines = 3
-        permissionLabel.font = .systemFont(ofSize: 12); permissionLabel.textColor = .secondaryLabelColor
-        let mic = NSButton(title: "Enable microphone", target: self, action: #selector(requestMicrophone))
-        let accessibility = NSButton(title: "Enable Accessibility", target: self, action: #selector(requestAccessibility))
-        let inputMonitoring = NSButton(title: "Input Monitoring…", target: self, action: #selector(requestInputMonitoring))
+        let title = NSTextField(labelWithString: "Local TH-EN  /  Basic v\(release)")
+        title.font = .systemFont(ofSize: 20, weight: .semibold); title.textColor = WorkspaceTheme.ink
         let settings = NSButton(title: "Settings…", target: self, action: #selector(showSettings))
-        typingTestButton.target = self; typingTestButton.action = #selector(testInsertion)
-        recordThai.target = self; recordThai.action = #selector(previewThai)
-        recordEnglish.target = self; recordEnglish.action = #selector(previewEnglish)
         pauseButton.target = self; pauseButton.action = #selector(togglePause)
-        let reloadButton = NSButton(title: "Reload models", target: self, action: #selector(reload))
-        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-        transcript.isEditable = false; transcript.isSelectable = true; transcript.isRichText = false
-        transcript.font = .systemFont(ofSize: 17)
-        transcript.textContainerInset = NSSize(width: 12, height: 12)
-        transcript.autoresizingMask = [.width]; transcript.isVerticallyResizable = true
-        transcript.textContainer?.widthTracksTextView = true
-        scroll.documentView = transcript
-        let copy = NSButton(title: "Copy text", target: self, action: #selector(copyText))
-        let clear = NSButton(title: "Clear", target: self, action: #selector(clearText))
-        for (button, key) in [(copyPreference, "autoCopy"), (insertPreference, "autoInsert"),
-                              (translatePreference, "autoTranslateThai")] {
+        let reload = NSButton(title: "Reload models", target: self, action: #selector(reload))
+        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let heading = row([title, spacer, settings, pauseButton, reload])
+        languagePicker.target = self; languagePicker.action = #selector(selectLanguage)
+        outputPicker.target = self; outputPicker.action = #selector(selectOutput)
+        languagePicker.controlSize = .large; outputPicker.controlSize = .large
+        languagePicker.setAccessibilityLabel("Recording language")
+        outputPicker.setAccessibilityLabel("Transcript or translation")
+        let left = editorPanel(transcript, title: outputLabel,
+            buttons: [NSButton(title: "New note", target: self, action: #selector(clearText)),
+                      NSButton(title: "Copy", target: self, action: #selector(copyText)),
+                      NSButton(title: "Save…", target: self, action: #selector(saveNote))],
+            footer: NSButton(title: "Add to scratchpad  →", target: self, action: #selector(addToScratchpad)))
+        let scratchTitle = NSTextField(labelWithString: "Scratchpad")
+        scratchTitle.font = .systemFont(ofSize: 15, weight: .semibold)
+        let right = editorPanel(scratchpad, title: scratchTitle,
+            buttons: [NSButton(title: "Copy all", target: self, action: #selector(copyScratchpad)),
+                      NSButton(title: "Save…", target: self, action: #selector(saveScratchpad))], footer: scratchCount)
+        transcript.setAccessibilityLabel("Editable note")
+        scratchpad.setAccessibilityLabel("Editable scratchpad")
+        let workspace = row([left, right]); workspace.alignment = .top; workspace.spacing = 16
+        microphone.target = self; microphone.action = #selector(toggleRecording)
+        let recordHint = NSTextField(labelWithString: "Click to record")
+        recordHint.font = .systemFont(ofSize: 18, weight: .medium)
+        statusLabel.font = .systemFont(ofSize: 12); statusLabel.textColor = WorkspaceTheme.muted
+        statusLabel.maximumNumberOfLines = 3; statusLabel.lineBreakMode = .byWordWrapping
+        let recordRow = row([recordHint, microphone, statusLabel]); recordRow.alignment = .centerY
+        shortcutLabel.font = .systemFont(ofSize: 12); shortcutLabel.textColor = WorkspaceTheme.muted
+        permissionLabel.font = .systemFont(ofSize: 10); permissionLabel.textColor = WorkspaceTheme.muted
+        let mic = NSButton(title: "Microphone…", target: self, action: #selector(requestMicrophone))
+        let accessibility = NSButton(title: "Accessibility…", target: self, action: #selector(requestAccessibility))
+        let monitoring = NSButton(title: "Input Monitoring…", target: self, action: #selector(requestInputMonitoring))
+        typingTestButton.target = self; typingTestButton.action = #selector(testInsertion)
+        for (button, key) in [(copyPreference, "autoCopy"), (insertPreference, "autoInsert")] {
             button.state = UserDefaults.standard.bool(forKey: key) ? .on : .off
             button.target = self; button.action = #selector(savePreferences)
         }
-        translatePreference.toolTip = "Translate completed Typhoon transcripts with the bundled Qwen model before copying or insertion. Applies only to Thai recordings."
-        let note = NSTextField(wrappingLabelWithString: "Click a text field, then use a shortcut or Record button. The active button pulses red. Green means text is ready. Test text insertion gives you 10 seconds to click an editor, then types a Thai/English sample without recording. Closing keeps dictation in the menu bar.")
-        note.font = .systemFont(ofSize: 12); note.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [heading, subtitle, shortcutLabel, statusLabel, permissionLabel,
-            row([mic, accessibility, inputMonitoring]), row([recordThai, recordEnglish, pauseButton, reloadButton]),
-            scroll, row([copy, clear, typingTestButton, settings]), translatePreference, copyPreference, insertPreference, note])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
+        translatePreference.state = UserDefaults.standard.bool(forKey: "autoTranslateThai") ? .on : .off
+        let footer = NSTextField(labelWithString: "Private & offline · Typhoon + Whisper + ChindaMT 0.8B · Save notes and scratchpad before quitting")
+        footer.font = .systemFont(ofSize: 11); footer.textColor = WorkspaceTheme.muted
+        let stack = NSStackView(views: [heading, languagePicker, outputPicker, workspace,
+            recordRow, shortcutLabel, row([copyPreference, insertPreference]),
+            row([mic, accessibility, monitoring, typingTestButton]), permissionLabel, footer])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 26),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -26),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
-            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
-            note.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            permissionLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            shortcutLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
+            heading.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            workspace.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            workspace.heightAnchor.constraint(greaterThanOrEqualToConstant: 240),
+            left.widthAnchor.constraint(equalTo: workspace.widthAnchor, multiplier: 0.55, constant: -8),
+            right.widthAnchor.constraint(equalTo: workspace.widthAnchor, multiplier: 0.45, constant: -8),
+            left.heightAnchor.constraint(equalTo: workspace.heightAnchor),
+            right.heightAnchor.constraint(equalTo: workspace.heightAnchor),
+            recordRow.centerXAnchor.constraint(equalTo: stack.centerXAnchor),
+            statusLabel.widthAnchor.constraint(equalToConstant: 300),
+            microphone.widthAnchor.constraint(equalToConstant: 82), microphone.heightAnchor.constraint(equalToConstant: 82)
         ])
+    }
+
+    private func editorPanel(_ editor: NSTextView, title: NSTextField, buttons: [NSButton], footer: NSView) -> NSView {
+        let panel = WorkspacePanel(frame: .zero)
+        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
+        editor.isEditable = true; editor.isSelectable = true; editor.isRichText = false
+        editor.allowsUndo = true; editor.delegate = self; editor.font = .systemFont(ofSize: editor === transcript ? 19 : 16)
+        editor.textColor = WorkspaceTheme.ink; editor.backgroundColor = WorkspaceTheme.surface
+        editor.insertionPointColor = WorkspaceTheme.accent
+        editor.textContainerInset = NSSize(width: 8, height: 12)
+        editor.autoresizingMask = [.width]; editor.isVerticallyResizable = true
+        editor.textContainer?.widthTracksTextView = true
+        scroll.documentView = editor; title.textColor = WorkspaceTheme.muted
+        scratchCount.font = .systemFont(ofSize: 11); scratchCount.textColor = WorkspaceTheme.muted
+        let stack = NSStackView(views: [title, row(buttons), scroll, footer])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false; panel.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 18),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -16),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        ])
+        return panel
+    }
+
+    private func render(_ text: String) {
+        rendering = true; transcript.string = text; transcript.breakUndoCoalescing()
+        transcript.undoManager?.removeAllActions(); rendering = false
+    }
+
+    func textDidChange(_ notification: Notification) {
+        if notification.object as? NSTextView === scratchpad {
+            scratchCount.stringValue = "\(scratchpad.string.count.formatted()) characters · Editable"
+        } else if !rendering && !processing && recording == nil { note.edit(transcript.string) }
     }
 
     private func row(_ views: [NSView]) -> NSStackView {
@@ -202,6 +294,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func updateControls() {
         let permitted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         let canStart = ready && !paused && !processing && !testingInsertion
+        microphone.isEnabled = canStart || recording != nil
+        microphone.recording = recording != nil
+        languagePicker.isEnabled = recording == nil && !processing && !testingInsertion
+        outputPicker.isEnabled = languagePicker.isEnabled
+        transcript.isEditable = recording == nil && !processing
+        languagePicker.selectedSegment = selectedLanguage == .thai ? 0 : 1
+        outputPicker.selectedSegment = translationSelected ? 1 : 0
+        outputPicker.setLabel("Translation → \(note.language == .thai ? "EN" : "TH")", forSegment: 1)
+        if recording != nil { outputLabel.stringValue = recording == .english ? "Whisper live transcript · Draft" : "Typhoon live transcript · Draft" }
+        else if !processing { outputLabel.stringValue = note.translated ? "Translation · Editable" : "Transcript · Editable" }
         recordThai.isEnabled = canStart; recordEnglish.isEnabled = canStart
         recordThai.setRecording(recording == .thai)
         recordEnglish.setRecording(recording == .english)
@@ -244,8 +346,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         buttonDestination = nil
         usesShortcut = shortcut
-        recording = mode; transcript.string = ""
-        speech.begin(mode, translateThai: translatePreference.state == .on)
+        selectedLanguage = mode
+        translationSelected = UserDefaults.standard.bool(forKey: mode == .thai ? "autoTranslateThai" : "autoTranslateEnglish")
+        recordTranslation = translationSelected
+        note = NoteDocument(language: mode); recording = mode; render("")
+        speech.begin(mode, translateOutput: recordTranslation)
         do {
             try recorder.start()
             setStatus("Listening in \(mode.title)… \(shortcut ? "Release the key" : "Click Stop") to finish.", color: .systemYellow)
@@ -256,10 +361,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func finish() {
-        guard let mode = recording else { return }
-        let translating = mode == .thai && translatePreference.state == .on
+        guard recording != nil else { return }
+        let translating = recordTranslation
         recorder.stop(); captureTimer?.invalidate(); recording = nil; processing = true
-        setStatus(translating ? "Recognizing Thai and translating to English…" : "Recognizing and preparing your text…",
+        setStatus(translating ? "Recognizing and translating your speech…" : "Recognizing and preparing your text…",
                   color: .systemOrange)
         speech.finish()
     }
@@ -267,14 +372,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func completed(_ response: [String: Any]) {
         let text = response["text"] as? String ?? ""
         let cleaned = response["cleaned"] as? Bool ?? false
-        transcript.string = text
+        if workspaceTranslation {
+            workspaceTranslation = false; processing = false
+            if response["translated"] as? Bool == true {
+                note.showTranslation(text); translationSelected = true; render(note.text)
+                setStatus("Translation ready. The original transcript is kept.", color: WorkspaceTheme.accent)
+            } else {
+                translationSelected = false; note.showOriginal(); render(note.text)
+                setStatus("Translation failed. Your original transcript is kept.", color: .systemOrange)
+            }
+            return
+        }
+        let source: DictationMode = response["source_language"] as? String == "en" ? .english : .thai
+        note = NoteDocument(language: source, transcript: response["transcript_text"] as? String ?? response["raw_text"] as? String ?? text)
+        if response["translated"] as? Bool == true { note.showTranslation(text) }
+        translationSelected = note.translated
+        render(text)
         guard !text.isEmpty else {
             processing = false; destination = nil
             setStatus("No speech detected. Ready to try again.", color: .systemBlue); return
         }
         if response["translation_requested"] as? Bool == true && response["translated"] as? Bool != true {
             processing = false; destination = nil; destinationError = nil
-            setStatus("Thai-to-English translation failed. Original Thai transcript is available to copy; please review it.",
+            setStatus("Translation failed. Original transcript is available to copy; please review it.",
                       color: .systemRed)
             return
         }
@@ -299,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.destinationError = nil
         }
         if insertPreference.state == .on, let destination {
-            destination.insert(text) { finished($0) }
+            destination.insert(note.insertionText) { finished($0) }
         } else { finished(nil) }
         flash?.cancel(); paintIcon(.systemGreen)
         let work = DispatchWorkItem { [weak self] in self?.paintIcon() }
@@ -330,7 +450,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !transcript.string.isEmpty else { return }
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(transcript.string, forType: .string)
     }
-    @objc private func clearText() { if recording == nil && !processing { transcript.string = "" } }
+    @objc private func clearText() {
+        guard recording == nil && !processing else { return }
+        note = NoteDocument(language: selectedLanguage); translationSelected = false; render(""); updateControls()
+    }
+    @objc private func toggleRecording() {
+        if recording != nil { finish() } else { begin(selectedLanguage, shortcut: false) }
+    }
+    @objc private func selectLanguage() {
+        selectedLanguage = languagePicker.selectedSegment == 1 ? .english : .thai
+        UserDefaults.standard.set(selectedLanguage.rawValue, forKey: "previewLanguage")
+        if note.transcript.isEmpty {
+            note = NoteDocument(language: selectedLanguage)
+            translationSelected = UserDefaults.standard.bool(forKey: selectedLanguage == .thai ? "autoTranslateThai" : "autoTranslateEnglish")
+        }
+        updateControls()
+    }
+    @objc private func selectOutput() {
+        guard recording == nil && !processing else { return }
+        note.edit(transcript.string)
+        translationSelected = outputPicker.selectedSegment == 1
+        UserDefaults.standard.set(translationSelected, forKey: note.language == .thai ? "autoTranslateThai" : "autoTranslateEnglish")
+        if !translationSelected { note.showOriginal(); render(note.text); updateControls(); return }
+        if note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { updateControls(); return }
+        if note.translation != nil { note.showTranslation(); render(note.text); updateControls(); return }
+        guard ready else {
+            translationSelected = false; setStatus("Wait for the local models to load, then choose Translation.", color: .systemOrange); return
+        }
+        workspaceTranslation = true; processing = true; destination = nil
+        setStatus("Translating with ChindaMT…", color: WorkspaceTheme.accent)
+        speech.translate(note.transcript, source: note.language)
+    }
+    @objc private func addToScratchpad() {
+        guard recording == nil && !processing, !transcript.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let location = scratchpad.selectedRange().location
+        let value = ScratchpadInsertion.text(transcript.string, into: scratchpad.string, at: location)
+        scratchpad.insertText(value, replacementRange: NSRange(location: location, length: 0))
+        window.makeFirstResponder(scratchpad); scratchpad.scrollRangeToVisible(scratchpad.selectedRange())
+    }
+    @objc private func copyScratchpad() {
+        guard !scratchpad.string.isEmpty else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(scratchpad.string, forType: .string)
+    }
+    @objc private func saveNote() { saveText(transcript.string, name: "Note") }
+    @objc private func saveScratchpad() { saveText(scratchpad.string, name: "Scratchpad") }
+    private func saveText(_ text: String, name: String) {
+        let panel = NSSavePanel(); panel.nameFieldStringValue = "Local-TH-EN-\(name).txt"
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let url = panel.url else { return }
+            do { try text.write(to: url, atomically: true, encoding: .utf8) }
+            catch { self.setStatus("Could not save: \(error.localizedDescription)", color: .systemRed) }
+        }
+    }
     @objc private func savePreferences() {
         UserDefaults.standard.set(copyPreference.state == .on, forKey: "autoCopy")
         UserDefaults.standard.set(insertPreference.state == .on, forKey: "autoInsert")

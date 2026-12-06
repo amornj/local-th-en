@@ -1,18 +1,54 @@
-name: Build macOS offline apps
+name: Build and publish macOS Basic
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'macos/**'
+      - 'scripts/package-macos.py'
+      - 'scripts/setup-macos.py'
+      - 'scripts/download-macos-assets.py'
+      - '.github/workflows/macos.yml'
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Existing draft release to receive verified app ZIPs (leave empty to build only)
-        required: false
-        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: macos-basic-release
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare versioned draft
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import plistlib; print(plistlib.load(open('macos/Info.plist','rb'))['CFBundleShortVersionString'])")
+          TAG="v${VERSION}-macos"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --json isDraft > /tmp/release.json 2>/dev/null; then
+            test "$(python3 -c "import json; print(json.load(open('/tmp/release.json'))['isDraft'])")" = True
+            if test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" != "$GITHUB_SHA"; then
+              # A retry from corrected source must not mix packages from different commits.
+              gh release view "$TAG" --json assets --jq '.assets[].name' > /tmp/old-assets.txt
+              while IFS= read -r asset; do
+                gh release delete-asset "$TAG" "$asset" --yes
+              done < /tmp/old-assets.txt
+            fi
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "Local TH-EN Basic v${VERSION} for macOS" --notes-file macos/RELEASE-NOTES.md
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Local TH-EN Basic v${VERSION} for macOS" --notes-file macos/RELEASE-NOTES.md
+          fi
+          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
   build:
+    needs: prepare
     name: macOS ${{ matrix.arch }}
     strategy:
       fail-fast: false
@@ -23,7 +59,7 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -36,18 +72,16 @@ jobs:
           uv venv --managed-python --python 3.12.12 .venv-macos
           uv pip install --python .venv-macos/bin/python -r macos/requirements.txt
           .venv-macos/bin/python scripts/setup-macos.py
-      - name: Build and test complete offline app
+      - name: Build, test, archive, extract and retest offline app
         run: .venv-macos/bin/python scripts/package-macos.py
-      - name: Upload verified app to draft release
-        if: inputs.release_tag != ''
+      - name: Upload verified ZIP and checksum to draft
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
           gh release upload "$RELEASE_TAG" dist/LocalThEn-macOS-${{ matrix.arch }}.zip dist/LocalThEn-macOS-${{ matrix.arch }}.zip.sha256 --clobber
       - uses: actions/upload-artifact@v4
-        if: inputs.release_tag == ''
         with:
           name: LocalThEn-macOS-${{ matrix.arch }}
           path: |
@@ -55,3 +89,22 @@ jobs:
             dist/*.sha256
           compression-level: 0
           retention-days: 7
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both architectures and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          gh release view "$RELEASE_TAG" --json assets > /tmp/assets.json
+          python3 - <<'PY'
+          import json
+          assets = json.load(open('/tmp/assets.json'))['assets']
+          expected = {f'LocalThEn-macOS-{arch}.zip{suffix}' for arch in ('arm64','x86_64') for suffix in ('','.sha256')}
+          assert {a['name'] for a in assets} == expected, assets
+          assert all(a['size'] > 0 for a in assets), assets
+          PY
+          gh release edit "$RELEASE_TAG" --draft=false --latest=false

@@ -9,6 +9,7 @@ enum AppError: LocalizedError {
 final class SpeechService {
     var onReady: (() -> Void)?
     var onPartial: ((String) -> Void)?
+    var onPhase: ((String) -> Void)?
     var onResult: (([String: Any]) -> Void)?
     var onError: ((String) -> Void)?
     private let queue = DispatchQueue(label: "local-th-en.speech", qos: .userInitiated)
@@ -34,7 +35,8 @@ final class SpeechService {
                 process.executableURL = worker
                 process.arguments = [resources.appendingPathComponent("models/typhoon-nemotron-int8").path,
                                      resources.appendingPathComponent("models/whisper-tiny").path,
-                                     resources.appendingPathComponent("models/qwen2.5-0.5b-instruct-q4_k_m.gguf").path]
+                                     resources.appendingPathComponent("models/chinda/ChindaMT-0.8B.Q4_K_M.gguf").path,
+                                     "--server", resources.appendingPathComponent("tools/llama/llama-server").path]
                 process.standardInput = stdin; process.standardOutput = stdout
                 process.standardError = FileHandle.nullDevice
                 process.environment = ["PATH": "/usr/bin:/bin", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
@@ -85,7 +87,16 @@ final class SpeechService {
         guard let input else { throw AppError.message("Reload the speech models first.") }
         var data = try JSONSerialization.data(withJSONObject: request); data.append(10)
         try input.write(contentsOf: data)
-        return try read()
+        while true {
+            let response = try read()
+            guard response["event"] as? String != nil else { return response }
+            let token = generation
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isCurrent(token) else { return }
+                if let partial = response["partial"] as? String { self.onPartial?(partial) }
+                if let phase = response["phase"] as? String { self.onPhase?(phase) }
+            }
+        }
     }
 
     private func armTimeout(_ token: UUID, seconds: Double) {
@@ -130,8 +141,13 @@ final class SpeechService {
         }
     }
 
-    func begin(_ mode: DictationMode, translateThai: Bool = false) {
-        enqueue(["op": "start", "mode": mode.rawValue, "translate_thai": translateThai && mode == .thai])
+    func begin(_ mode: DictationMode, translateThai: Bool = false, translateOutput: Bool = false) {
+        enqueue(["op": "start", "mode": mode.rawValue,
+                 "translate_output": translateOutput || (translateThai && mode == .thai)])
+    }
+    func translate(_ text: String, source: DictationMode) {
+        armTimeout(generation, seconds: 180)
+        enqueue(["op": "translate", "text": text, "source_language": source.rawValue], result: true)
     }
     func audio(_ pcm: Data) { enqueue(["op": "audio", "pcm": pcm.base64EncodedString()], bytes: pcm.count) }
     func finish() { armTimeout(generation, seconds: 180); enqueue(["op": "finish"], result: true) }

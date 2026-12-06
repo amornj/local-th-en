@@ -35,6 +35,8 @@ def main():
     add({"op": "cancel"}, "cancelled", True)
     cleanup_index = len(requests)
     add({"op": "clean", "text": "um i i need the report by friday"}, "cleaned", True)
+    english_translation_index = len(requests)
+    add({"op": "translate", "text": "Please send me the report by Friday.", "source_language": "en"}, "translated", True)
     translation_index = len(requests)
     add({"op": "translate", "text": "ช่วยส่งรายงานให้ฉันภายในวันศุกร์"}, "translated", True)
     # Synthetic speech fixtures never contain a user's microphone recording.
@@ -59,25 +61,33 @@ def main():
         add({"op": "transcribe", "mode": "th", "pcm": silence}, "translation_requested", False)
         command = [str(worker), str(resources / "models/typhoon-nemotron-int8"),
                    str(resources / "models/whisper-tiny"),
-                   str(resources / "models/qwen2.5-0.5b-instruct-q4_k_m.gguf"), "--diagnostics"]
+                   str(resources / "models/chinda/ChindaMT-0.8B.Q4_K_M.gguf"), "--server", str(resources / "tools/llama/llama-server"), "--diagnostics"]
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(temporary), "HF_HUB_OFFLINE": "1",
                        "TRANSFORMERS_OFFLINE": "1", "DO_NOT_TRACK": "1", "OMP_NUM_THREADS": "2"}
         process = subprocess.run(command, input="\n".join(map(json.dumps, requests)) + "\n", capture_output=True,
-                                 encoding="utf-8", env=environment, cwd=temporary, timeout=300)
+                                 encoding="utf-8", env=environment, cwd=temporary, timeout=600)
     assert process.returncode == 0, process.stderr + process.stdout
-    messages = [json.loads(line) for line in process.stdout.splitlines()]
+    all_messages = [json.loads(line) for line in process.stdout.splitlines()]
+    events = [m for m in all_messages if "event" in m]
+    assert any(m.get("event") == "recognized" and m.get("partial") for m in events), events
+    messages = [m for m in all_messages if "event" not in m]
     assert len(messages) == len(requests) + 1, (messages, process.stderr)
     ready = messages.pop(0)
     assert ready["ready"] and ready["provider"] == "cpu" and ready["threads"] == 2
     assert ready["translation"] == "th-en", ready
     for response, (key, value) in zip(messages, expected):
         assert key in response and (value is None or response[key] == value), (response, key, value, process.stderr)
+    assert ready["cleanup"] == "chindamt-0.8b", ready
+    english_translated = messages[english_translation_index]["text"]
+    assert any("\u0e00" <= c <= "\u0e7f" for c in english_translated), english_translated
+    assert not list((resources / "models").rglob("*qwen*")), "Obsolete Qwen model was bundled"
+    assert (resources / "licenses/Chinda-Apache-2.0.txt").is_file()
     cleaned = messages[cleanup_index]["text"]
     assert "report" in cleaned.lower() and "friday" in cleaned.lower(), cleaned
     print("English cleanup:", cleaned)
     translated = messages[translation_index]["text"]
     assert "report" in translated.lower() and "friday" in translated.lower(), translated
-    print("Thai transcript → Qwen → English:", translated)
+    print("Thai transcript → ChindaMT → English:", translated)
     for index, (mode, _) in zip(fixture_indexes, fixtures):
         response = messages[index]
         assert response["text"] and response["cleaned"], response
@@ -93,7 +103,7 @@ def main():
     assert "weather" in translated["text"].lower() and "today" in translated["text"].lower(), translated
     assert any(word in translated["text"].lower() for word in ("nice", "good")) and "?" not in translated["text"], translated
     assert messages[reset_index]["text"] == translated["raw_text"], messages[reset_index]
-    print("Thai speech → Typhoon → Qwen → English:", translated["text"])
+    print("Thai speech → Typhoon → ChindaMT → English:", translated["text"])
     print(f"PASS: frozen offline bundle; {len(requests)} requests; both languages, speech translation, option reset, silence, cleanup, cancellation and recovery")
 
 
