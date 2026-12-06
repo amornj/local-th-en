@@ -41,6 +41,31 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(result["text"], "85")
         self.assertEqual(result["segments"], [{"language": "th", "text": "85"}])
 
+    def test_live_whisper_preview_then_full_final_decode(self):
+        import numpy as np
+        import base64
+        engine = Engine.__new__(Engine)
+        engine.np = np
+        engine.mode = None
+        engine.frames = []
+        engine.thai = SimpleNamespace(stream=None)
+        engine.vad = lambda *_: True
+        engine.vad_options = None
+        calls = []
+        engine.english = lambda audio, beam_size=3: calls.append((len(audio), beam_size)) or ("raw draft" if beam_size == 1 else "final raw transcript")
+        engine.start("en")
+        frame = base64.b64encode((np.ones(16000, dtype=np.int16)*1000).tobytes()).decode()
+        self.assertEqual(engine.feed(frame), "")
+        self.assertEqual(engine.feed(frame), "")
+        self.assertEqual(engine.feed(frame), "raw draft")
+        self.assertEqual(calls, [(48000, 1)])
+        self.assertEqual(engine.feed(frame, preview=False), "raw draft")
+        self.assertEqual(engine.finish()["text"], "final raw transcript")
+        self.assertEqual(calls[-1], (64000, 3))
+        engine.start("en")
+        self.assertEqual(engine.feed(frame), "")
+        engine.cancel()
+
     def test_cpu_threads_are_fixed(self):
         self.assertEqual(CPU_THREADS, 2)
 
