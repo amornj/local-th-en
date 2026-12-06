@@ -45,7 +45,7 @@ foreach ($item in Get-ChildItem -LiteralPath (Join-Path $projectRoot 'tools\llam
 }
 # Each native executable needs its own app-local C++ runtime. A system-wide
 # installation on the build PC can otherwise hide missing llama dependencies.
-foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','vcomp140.dll')) {
+foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','vcomp140.dll')) {
     $dll = Join-Path $env:WINDIR "System32\$name"
     if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
     foreach ($destination in @($pythonOutput, $llamaOutput)) {
