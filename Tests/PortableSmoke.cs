@@ -12,6 +12,14 @@ namespace LocalThEn {
             catch (Exception ex) { Console.Error.WriteLine("Verification failed: " + ex); return 1; }
         }
         private static async Task Run(string[] args) {
+            // Check the package even when a system-wide VC++ installation would
+            // allow the models to load and mask an incomplete portable bundle.
+            foreach (string directory in new[] { "runtime/python", "tools/llama" }) {
+                foreach (string name in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" }) {
+                    string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, directory, name);
+                    if (!File.Exists(path)) throw new Exception("Portable Visual C++ runtime is missing: " + path);
+                }
+            }
             var settings = new Settings(); settings.Discover();
             string root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
             foreach (string path in new[] { settings.PythonPath, settings.SpeechModelPath, settings.EnglishModelPath, settings.ServerPath, settings.ModelPath }) {
@@ -44,9 +52,22 @@ namespace LocalThEn {
                 for (int i = 0; i < args.Length; i++) {
                     DictationMode mode = i == 0 ? DictationMode.Thai : DictationMode.English;
                     byte[] pcm = File.ReadAllBytes(args[i]);
-                    SpeechResult result = await speech.Transcribe(pcm, mode); Array.Clear(pcm, 0, pcm.Length);
+                    SpeechResult result = await speech.Transcribe(pcm, mode);
                     if (String.IsNullOrWhiteSpace(result.text)) throw new Exception("Real speech fixture returned no text: " + mode);
                     Console.WriteLine("PASS " + mode + " speech: " + result.text);
+                    int previews = 0; string previous = "";
+                    Action<string> preview = text => { if (!String.IsNullOrWhiteSpace(text) && text != previous) { previous = text; previews++; } };
+                    speech.Partial += preview;
+                    try {
+                        speech.BeginCapture(mode);
+                        for (int offset = 0; offset < pcm.Length; offset += 32000) {
+                            byte[] frame = new byte[Math.Min(32000, pcm.Length - offset)];
+                            Array.Copy(pcm, offset, frame, 0, frame.Length); speech.AddAudio(frame);
+                        }
+                        SpeechResult streamed = await speech.FinishCapture();
+                        if (previews == 0 || streamed.text != result.text) throw new Exception("Live preview or final full-recording recognition failed: " + mode);
+                        Console.WriteLine("PASS " + mode + " live previews: " + previews + "; final text matches complete-recording recognition.");
+                    } finally { speech.Partial -= preview; Array.Clear(pcm, 0, pcm.Length); }
                     string converted = await result.Complete(s => translation.TranslateThaiToEnglish(s, CancellationToken.None), s => translation.TranslateEnglishToThai(s, CancellationToken.None));
                     Console.WriteLine("PASS " + mode + " speech translated once: " + converted);
                 }

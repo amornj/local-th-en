@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import importlib.metadata as metadata
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -81,8 +82,12 @@ def assemble(output, reuse_runtime=False):
     shutil.copy2(ROOT/'models'/'bark-clean'/'LICENSE',output/'licenses'/'Bark-CC-BY-NC-4.0.txt')
     shutil.copy2(ROOT/'models'/'bark-clean'/'NOTICE',output/'licenses'/'Bark-NOTICE.txt')
     for name in ['vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','vcomp140.dll']:
-        source=Path('C:/Windows/System32')/name
-        if source.exists(): shutil.copy2(source,python/name)
+        source=Path(os.environ['WINDIR'])/'System32'/name
+        if not source.is_file(): raise RuntimeError('Build machine is missing '+str(source))
+        # llama is a separate process: Python's private DLL directory is not
+        # searched when Windows loads llama-server.exe or its dependencies.
+        for destination in [python,output/'tools'/'llama']:
+            shutil.copy2(source,destination/name)
     notice=ROOT/'models'/'typhoon-nemotron-int8'/'nvidia'/'NOTICES.txt'
     if notice.exists(): shutil.copy2(notice,output/'licenses'/'NVIDIA-NOTICES.txt')
     shutil.copy2(ROOT/'README-ADVANCE.md',output/'README.md')

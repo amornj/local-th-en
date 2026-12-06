@@ -1,50 +1,13 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Windows.Forms;
 
 namespace LocalThEn {
-    public static class Theme {
-        public static readonly Color Paper = Color.FromArgb(246, 245, 240);
-        public static readonly Color Ink = Color.FromArgb(35, 55, 51);
-        public static readonly Color Muted = Color.FromArgb(109, 121, 116);
-        public static readonly Color Accent = Color.FromArgb(180, 74, 42);
-        public static readonly Color Line = Color.FromArgb(219, 223, 215);
-        public static readonly Color Ready = Color.FromArgb(36, 113, 88);
-        public static readonly Color ReadySurface = Color.FromArgb(229, 242, 233);
-        public static Button Button(string text) {
-            return new Button { Text = text, AutoSize = true, MinimumSize = new Size(96, 34), FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White, ForeColor = Ink, Cursor = Cursors.Hand,
-                FlatAppearance = { BorderColor = Line, BorderSize = 1 }, Padding = new Padding(8, 3, 8, 3) };
-        }
-    }
-    public sealed class MicButton : Button {
-        public bool Recording;
-        public float Level;
-        public MicButton() {
-            FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; Size = new Size(116, 116);
-            Cursor = Cursors.Hand; AccessibleName = "Start or stop preview recording";
-        }
-        protected override void OnPaint(PaintEventArgs e) {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; e.Graphics.Clear(Theme.Paper);
-            int outer = Recording ? (int)(103 + 10 * Level) : 103;
-            if (Recording) using (var halo = new SolidBrush(Color.FromArgb(239, 218, 205)))
-                e.Graphics.FillEllipse(halo, (Width - outer) / 2, (Height - outer) / 2, outer, outer);
-            using (var brush = new SolidBrush(Enabled ? (Recording ? Theme.Accent : Theme.Ink) : Theme.Muted))
-                e.Graphics.FillEllipse(brush, 13, 13, 90, 90);
-            using (var pen = new Pen(Color.White, 3)) {
-                if (Recording) e.Graphics.FillRectangle(Brushes.White, 47, 47, 22, 22);
-                else {
-                    e.Graphics.DrawEllipse(pen, 51, 37, 14, 28);
-                    e.Graphics.DrawArc(pen, 43, 45, 30, 29, 0, 180);
-                    e.Graphics.DrawLine(pen, 58, 74, 58, 81); e.Graphics.DrawLine(pen, 49, 81, 67, 81);
-                }
-            }
-        }
-    }
     public sealed class MainForm : Form {
         private readonly Settings settings;
         private readonly SpeechWorker speech = new SpeechWorker();
@@ -56,7 +19,18 @@ namespace LocalThEn {
         private readonly AudioRecorder recorder = new AudioRecorder();
         private readonly KeyboardMonitor keyboard = new KeyboardMonitor();
         private readonly Label headline, hint, status, error, detail, outputLabel, emptyState, modelStatus;
-        private readonly TextBox output;
+        private readonly RichTextBox output;
+        private readonly ScratchpadEditor scratchpad;
+        private readonly Label scratchEmpty, scratchCount;
+        private readonly Button saveButton, pushButton, scratchSave, scratchCopy;
+        private readonly SoftButton thaiButton, englishButton, transcriptButton, translationButton;
+        private NoteDocument note;
+        private bool rendering;
+        private string liveSource = "", lastPreviewSource = "";
+        private Task previewTask = Task.FromResult(0);
+        private CancellationTokenSource previewCancellation;
+        private DateTime nextPreview;
+        private int captureGeneration;
         private readonly Button activate, retrySetup, settingsButton, clearButton, copyButton, toolsButton;
         private readonly ToolStripMenuItem toggleMenu, testTypingMenu, testSpeechMenu, reloadMenu;
         private readonly MicButton mic;
@@ -78,72 +52,97 @@ namespace LocalThEn {
         public MainForm(Settings settings) {
             this.settings = settings;
             cleanup = new LocalModel(settings);
+            note = new NoteDocument(settings.PreviewMode, "");
             Text = AppVersion.Title + " " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
-            Font = new Font("Segoe UI", 10); ClientSize = new Size(920, 660); MinimumSize = new Size(800, 600);
+            Font = new Font("Segoe UI", 10); ClientSize = new Size(1120, 810); MinimumSize = new Size(940, 720);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
-            idleIcon = AppIcon.Create(Theme.Ink); recordingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51));
-            processingIcon = AppIcon.Create(Color.FromArgb(199, 150, 51)); textReadyIcon = AppIcon.Create(Theme.Ready);
-            Icon = idleIcon;
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(40, 28, 40, 22), ColumnCount = 1, RowCount = 8 };
+            idleIcon = AppIcon.Create(Theme.Accent); recordingIcon = AppIcon.Create(Color.FromArgb(232, 172, 73));
+            processingIcon = AppIcon.Create(Theme.Muted); textReadyIcon = AppIcon.Create(Theme.Ready); Icon = idleIcon;
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 18, 28, 12), ColumnCount = 1, RowCount = 9 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            foreach (int height in new[] { 56, 190, 1, 56 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            foreach (int height in new[] { 48, 64, 64 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32)); Controls.Add(layout);
-            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4 };
+            foreach (int height in new[] { 108, 28, 28, 22 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+            Controls.Add(layout);
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Margin = Padding.Empty };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
-            header.Controls.Add(new Label { Name = "appVersion", Text = "Advance " + AppVersion.Display, Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
-            header.Controls.Add(new Label { Name = "gpuMode", Text = "●  GPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
-            settingsButton = Theme.Button("Settings"); settingsButton.MinimumSize = new Size(85, 34); settingsButton.Click += OpenSettings;
-            header.Controls.Add(settingsButton, 2, 0);
-            activate = Theme.Button("●  On"); activate.Name = "dictationToggle"; activate.Click += delegate { SetEnabled(!enabled); };
-            header.Controls.Add(activate, 3, 0); layout.Controls.Add(header, 0, 0);
-            var control = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(0, 18, 0, 14) };
-            control.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142)); control.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            mic = new MicButton { Name = "microphone" };
-            mic.Click += delegate { if (recorder.Recording) FinishRecording(); else StartRecording(false, settings.PreviewMode == "en" ? DictationMode.English : DictationMode.Thai); }; control.Controls.Add(mic, 0, 0);
-            var controlText = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 12, 0, 0) };
-            headline = new Label { Name = "headline", AutoSize = true, Font = new Font("Segoe UI", 24), Margin = new Padding(0, 0, 0, 10) };
-            hint = new Label { AutoSize = true, ForeColor = Theme.Muted, MaximumSize = new Size(620, 0), Margin = new Padding(0, 0, 0, 8) };
-            status = new Label { Name = "status", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9) };
-            controlText.Controls.AddRange(new Control[] { headline, hint, status }); control.Controls.Add(controlText, 1, 0);
-            layout.Controls.Add(control, 0, 1); layout.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Theme.Line }, 0, 2);
-            var tools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(0, 8, 0, 0) };
-            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
-            outputLabel = new Label { Text = "CLEANED TEXT", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9, FontStyle.Bold), Anchor = AnchorStyles.Left };
-            tools.Controls.Add(outputLabel, 0, 0);
-            clearButton = Theme.Button("Clear"); clearButton.Click += delegate {
-                if (!busy && !recorder.Recording) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; destination = null; error.Text = ""; }
-            }; tools.Controls.Add(clearButton, 1, 0);
-            copyButton = Theme.Button("Copy text"); copyButton.Click += delegate { CopyText(); }; tools.Controls.Add(copyButton, 2, 0); layout.Controls.Add(tools, 0, 3);
-            var workspace = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(24), Margin = new Padding(0, 0, 0, 12) };
-            output = new TextBox { Name = "output", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-                BorderStyle = BorderStyle.None, BackColor = Color.White, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 19) };
-            emptyState = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted,
-                Font = new Font("Leelawadee UI", 14), Text = "ข้อความของคุณจะแสดงที่นี่\n\nHold your shortcut in another app,\nor click the microphone for a preview." };
-            workspace.Controls.Add(output); workspace.Controls.Add(emptyState); layout.Controls.Add(workspace, 0, 4);
-            error = new Label { Name = "error", Dock = DockStyle.Fill, AutoSize = true, ForeColor = Theme.Accent, MaximumSize = new Size(840, 0), Padding = new Padding(0, 4, 0, 12) };
-            error.TextChanged += delegate { error.Visible = error.Text.Length > 0; }; layout.Controls.Add(error, 0, 5);
-            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            modelStatus = new Label { Name = "modelStatus", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, ForeColor = Theme.Muted };
-            retrySetup = Theme.Button("Retry setup"); retrySetup.Name = "retrySetup"; retrySetup.Click += async delegate { await InitializeSpeech(); };
-            toolsButton = Theme.Button("Tools"); var diagnostics = new ContextMenuStrip();
+            foreach (int width in new[] { 94, 94, 76 }) header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, width));
+            header.Controls.Add(new Label { Name = "appVersion", Text = "Local TH-EN  /  Advance " + AppVersion.Display,
+                Font = new Font("Segoe UI", 13, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            settingsButton = Theme.Button("Settings"); settingsButton.Click += OpenSettings; header.Controls.Add(settingsButton, 1, 0);
+            activate = Theme.Button("●  On"); activate.Name = "dictationToggle"; activate.Click += delegate { SetEnabled(!enabled); }; header.Controls.Add(activate, 2, 0);
+            toolsButton = Theme.Button("Tools"); toolsButton.Width = 68; var diagnostics = new ContextMenuStrip();
             testTypingMenu = new ToolStripMenuItem("Test typing…", null, TestTyping);
             testSpeechMenu = new ToolStripMenuItem("Test speech worker", null, TestSpeech);
             reloadMenu = new ToolStripMenuItem("Reload models", null, async delegate { await InitializeSpeech(); });
             diagnostics.Items.AddRange(new ToolStripItem[] { testTypingMenu, testSpeechMenu, reloadMenu, new ToolStripSeparator() });
             diagnostics.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
-            toolsButton.Click += delegate { diagnostics.Show(toolsButton, new Point(0, toolsButton.Height)); };
-            footer.Controls.Add(modelStatus, 0, 0); footer.Controls.Add(retrySetup, 1, 0); footer.Controls.Add(toolsButton, 2, 0); layout.Controls.Add(footer, 0, 6);
-            detail = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9), Padding = new Padding(0, 7, 0, 0), AutoEllipsis = true };
-            layout.Controls.Add(detail, 0, 7);
+            toolsButton.Click += delegate { diagnostics.Show(toolsButton, new Point(0, toolsButton.Height)); }; header.Controls.Add(toolsButton, 3, 0);
+            layout.Controls.Add(header, 0, 0);
+            thaiButton = Choice("ก  Speak Thai", "speakThai"); englishButton = Choice("Aa  Speak English", "speakEnglish");
+            thaiButton.Click += delegate { SelectLanguage("th"); }; englishButton.Click += delegate { SelectLanguage("en"); };
+            layout.Controls.Add(Segments(thaiButton, englishButton), 0, 1);
+            transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation  → EN", "translationMode");
+            transcriptButton.Click += async delegate { await SelectOutput(false); }; translationButton.Click += async delegate { await SelectOutput(true); };
+            layout.Controls.Add(Segments(transcriptButton, translationButton), 0, 2);
+            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57)); workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
+            var notePanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(0, 0, 8, 0) };
+            var noteLayout = EditorLayout(); notePanel.Controls.Add(noteLayout);
+            outputLabel = new Label { Name = "outputLabel", Text = "Text", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Muted, AutoEllipsis = true };
+            noteLayout.Controls.Add(outputLabel, 0, 0);
+            var noteTools = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty };
+            clearButton = Theme.Button("New note"); clearButton.Name = "clearNote"; clearButton.Width = 90; clearButton.Click += delegate { NewNote(); };
+            copyButton = Theme.Button("Copy"); copyButton.Name = "copyNote"; copyButton.Width = 72; copyButton.Click += delegate { CopyText(); };
+            saveButton = Theme.Button("Save"); saveButton.Name = "saveNote"; saveButton.Width = 72; saveButton.Click += delegate { SaveText(output.Text, "Note"); };
+            noteTools.Controls.AddRange(new Control[] { clearButton, copyButton, saveButton }); noteLayout.Controls.Add(noteTools, 0, 1);
+            var editorHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 14, 2, 8) };
+            output = new RichTextBox { Name = "output", AccessibleName = "Editable note", Dock = DockStyle.Fill, Multiline = true, ReadOnly = false,
+                DetectUrls = false, EnableAutoDragDrop = false, ScrollBars = RichTextBoxScrollBars.Vertical, BorderStyle = BorderStyle.None,
+                BackColor = Theme.Surface, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 16) };
+            emptyState = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
+                Font = new Font("Segoe UI", 15), Text = "Your text appears here…", Cursor = Cursors.IBeam };
+            emptyState.Click += delegate { emptyState.Hide(); output.Focus(); };
+            output.Enter += delegate { emptyState.Hide(); }; output.LostFocus += delegate { RefreshState(); };
+            editorHost.Controls.Add(output); editorHost.Controls.Add(emptyState); noteLayout.Controls.Add(editorHost, 0, 2);
+            pushButton = Theme.Button("Add to scratchpad  →"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
+            pushButton.ForeColor = Theme.Accent; pushButton.Click += delegate { PushToScratchpad(); }; noteLayout.Controls.Add(pushButton, 0, 3);
+            workspace.Controls.Add(notePanel, 0, 0);
+            var scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
+            var scratchLayout = EditorLayout(); scratchPanel.Controls.Add(scratchLayout);
+            scratchLayout.Controls.Add(new Label { Text = "Scratchpad", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 0);
+            var scratchTools = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty };
+            scratchCopy = Theme.Button("Copy all"); scratchCopy.Width = 84; scratchCopy.Click += delegate { CopyScratchpad(); };
+            scratchSave = Theme.Button("Save"); scratchSave.Width = 72; scratchSave.Click += delegate { SaveText(scratchpad.Text, "Scratchpad"); };
+            scratchTools.Controls.AddRange(new Control[] { scratchCopy, scratchSave }); scratchLayout.Controls.Add(scratchTools, 0, 1);
+            var scratchHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 14, 2, 8) };
+            scratchpad = new ScratchpadEditor { Name = "scratchpad", AccessibleName = "Editable scratchpad", Dock = DockStyle.Fill, Multiline = true,
+                AcceptsTab = true, DetectUrls = false, EnableAutoDragDrop = false, BorderStyle = BorderStyle.None, BackColor = Theme.Surface,
+                ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 14), HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical };
+            scratchEmpty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
+                Font = new Font("Segoe UI", 12), Text = "Bring your notes together.\n\nPlace the cursor, then add a note.", Cursor = Cursors.IBeam };
+            scratchEmpty.Click += delegate { scratchEmpty.Hide(); scratchpad.Focus(); }; scratchpad.Enter += delegate { scratchEmpty.Hide(); };
+            scratchpad.LostFocus += delegate { RefreshScratchpad(); }; scratchpad.TextChanged += delegate { RefreshScratchpad(); };
+            scratchHost.Controls.Add(scratchpad); scratchHost.Controls.Add(scratchEmpty); scratchLayout.Controls.Add(scratchHost, 0, 2);
+            scratchCount = new Label { Name = "scratchCount", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9) };
+            scratchLayout.Controls.Add(scratchCount, 0, 3); workspace.Controls.Add(scratchPanel, 1, 0); layout.Controls.Add(workspace, 0, 3);
+            error = new Label { Name = "error", Dock = DockStyle.Fill, AutoSize = true, ForeColor = Theme.Accent, MaximumSize = new Size(1000, 0), Padding = new Padding(0, 6, 0, 2) };
+            error.TextChanged += delegate { error.Visible = error.Text.Length > 0; }; layout.Controls.Add(error, 0, 4);
+            var recordingBar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Margin = Padding.Empty };
+            recordingBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); recordingBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104)); recordingBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            headline = new Label { Name = "headline", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 14), Margin = new Padding(0, 0, 14, 0) };
+            mic = new MicButton { Name = "microphone", Anchor = AnchorStyles.None };
+            mic.Click += delegate { if (recorder.Recording) FinishRecording(); else StartRecording(false, settings.PreviewMode == "en" ? DictationMode.English : DictationMode.Thai); };
+            status = new Label { Name = "status", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Muted, Margin = new Padding(14, 0, 0, 0) };
+            recordingBar.Controls.Add(headline, 0, 0); recordingBar.Controls.Add(mic, 1, 0); recordingBar.Controls.Add(status, 2, 0); layout.Controls.Add(recordingBar, 0, 5);
+            hint = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9) }; layout.Controls.Add(hint, 0, 6);
+            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+            modelStatus = new Label { Name = "modelStatus", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 8) };
+            retrySetup = Theme.Button("Retry setup"); retrySetup.Name = "retrySetup"; retrySetup.MinimumSize = new Size(90, 24); retrySetup.Height = 24; retrySetup.Margin = Padding.Empty; retrySetup.Click += async delegate { await InitializeSpeech(); };
+            footer.Controls.Add(modelStatus, 0, 0); footer.Controls.Add(retrySetup, 1, 0); layout.Controls.Add(footer, 0, 7);
+            detail = new Label { Dock = DockStyle.Fill, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 8), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }; layout.Controls.Add(detail, 0, 8);
             var menu = new ContextMenuStrip(); menu.Items.Add("Open Local TH-EN", null, delegate { Restore(); });
             toggleMenu = new ToolStripMenuItem("Pause Local TH-EN", null, delegate { SetEnabled(!enabled); }); menu.Items.Add(toggleMenu);
             menu.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
@@ -156,15 +155,107 @@ namespace LocalThEn {
                 });
             };
             recorder.DataAvailable += speech.AddAudio;
-            speech.Partial += delegate(string text) {
+            speech.Partial += delegate(string value) {
                 if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
-                    if (!exiting && recorder.Recording && output.Text != text) { output.Text = text; outputLabel.Text = "LIVE PREVIEW"; }
+                    if (exiting || !recorder.Recording) return;
+                    liveSource = value;
+                    if (!translateRecording) SetOutput(value);
                 });
             };
             try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
             timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; timer.Start();
-            Shown += async delegate { await InitializeSpeech(); }; FormClosing += HandleClosing;
-            output.TextChanged += delegate { RefreshState(); }; RefreshState();
+            Shown += async delegate { RefreshScratchpad(); await InitializeSpeech(); }; FormClosing += HandleClosing;
+            output.TextChanged += delegate { if (!rendering && !busy && !recorder.Recording) note.Edit(output.Text); RefreshState(); };
+            RefreshScratchpad(); RefreshState();
+        }
+        private static SoftButton Choice(string text, string name) {
+            return new SoftButton { Name = name, Text = text, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
+                FlatAppearance = { BorderSize = 0 }, BackColor = Theme.Surface, ForeColor = Theme.Muted,
+                Font = new Font("Segoe UI", 13, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(4) };
+        }
+        private static Control Segments(Control left, Control right) {
+            var surface = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(4), Margin = new Padding(0, 4, 0, 4) };
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty, BackColor = Theme.Surface };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            table.Controls.Add(left, 0, 0); table.Controls.Add(right, 1, 0); surface.Controls.Add(table); return surface;
+        }
+        private static TableLayoutPanel EditorLayout() {
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty, BackColor = Theme.Surface };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, 26)); table.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            table.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); table.RowStyles.Add(new RowStyle(SizeType.Absolute, 42)); return table;
+        }
+        private void SetOutput(string value) {
+            rendering = true;
+            try { output.Text = value ?? ""; output.SelectionStart = output.TextLength; output.ScrollToCaret(); }
+            finally { rendering = false; }
+        }
+        private void SavePreferences() {
+            try { settings.Save(); } catch (Exception ex) { error.Text = "Could not save preferences: " + ex.Message; }
+        }
+        private void SelectLanguage(string language) {
+            if (busy || recorder.Recording) return;
+            settings.PreviewMode = language;
+            if (String.IsNullOrWhiteSpace(note.Transcript)) note = new NoteDocument(language, output.Text);
+            SavePreferences(); RefreshState();
+        }
+        private async Task SelectOutput(bool translation) {
+            if (busy || recorder.Recording || testing) return;
+            note.Edit(output.Text);
+            if (translation && note.Translation == null && !String.IsNullOrWhiteSpace(note.Transcript) && !cleanupReady) { error.Text = "Translation needs setup. Choose Retry setup."; return; }
+            translateRecording = translation; busy = true; error.Text = ""; RefreshState();
+            try {
+                await note.Show(translation, Translate);
+                if (exiting) return;
+                if (settings.PreviewMode == "en") settings.AutoTranslateEnglishToThai = translation;
+                else settings.AutoTranslateThaiToEnglish = translation;
+                SetOutput(note.Text); SavePreferences();
+                if (settings.AutoCopy && output.TextLength > 0) CopyText();
+            } catch (Exception ex) { cleanupReady = cleanup.GpuReady; if (!exiting) error.Text = ex.Message; }
+            finally { busy = false; if (!exiting) RefreshState(); }
+        }
+        private Task<string> Translate(string text, string language) { return Translate(text, language, lifetime.Token); }
+        private Task<string> Translate(string text, string language, CancellationToken token) {
+            return language == "en" ? cleanup.TranslateEnglishToThai(text, token) : cleanup.TranslateThaiToEnglish(text, token);
+        }
+        private bool SelectedTranslation { get { return settings.PreviewMode == "en" ? settings.AutoTranslateEnglishToThai : settings.AutoTranslateThaiToEnglish; } }
+        private void NewNote() {
+            if (busy || recorder.Recording) return;
+            note = new NoteDocument(settings.PreviewMode, ""); SetOutput(""); error.Text = ""; detail.Text = ""; destination = null; output.Focus(); RefreshState();
+        }
+        private void PushToScratchpad() {
+            if (busy || recorder.Recording || String.IsNullOrWhiteSpace(output.Text)) return;
+            // RichTextBox retains its selection when the note or this button has focus.
+            // Inserting at the caret leaves all existing scratchpad text intact and supports Undo.
+            scratchpad.InsertNote(output.Text);
+            scratchpad.Focus(); scratchpad.ScrollToCaret(); detail.Text = "Note added at the scratchpad cursor. Ctrl+Z to undo.";
+        }
+        private void RefreshScratchpad() {
+            if (scratchCount == null) return;
+            scratchEmpty.Visible = scratchpad.TextLength == 0 && !scratchpad.Focused;
+            if (scratchEmpty.Visible) scratchEmpty.BringToFront();
+            scratchCount.Text = scratchpad.TextLength.ToString("N0") + " characters  ·  Editable";
+            scratchSave.Enabled = scratchCopy.Enabled = scratchpad.TextLength > 0;
+        }
+        private void CopyScratchpad() {
+            if (scratchpad.TextLength == 0) return;
+            try { Clipboard.SetText(scratchpad.Text); detail.Text = "Scratchpad copied."; }
+            catch { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; }
+        }
+        private void SaveText(string value, string title) {
+            if (String.IsNullOrWhiteSpace(value)) return;
+            using (var dialog = new SaveFileDialog { Title = "Save " + title.ToLowerInvariant(), Filter = "Text files (*.txt)|*.txt", DefaultExt = "txt", AddExtension = true, FileName = title + ".txt" }) {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try { File.WriteAllText(dialog.FileName, value, new UTF8Encoding(false)); detail.Text = title + " saved."; }
+                catch (Exception ex) { error.Text = "Could not save text: " + ex.Message; }
+            }
+        }
+        private async Task UpdateLiveTranslation(int generation, string source, CancellationToken token) {
+            try {
+                string text = await Translate(source, recordingMode == DictationMode.Thai ? "th" : "en", token);
+                if (!exiting && recorder.Recording && generation == captureGeneration && !token.IsCancellationRequested) SetOutput(text);
+            } catch (OperationCanceledException) { }
+            catch { /* Preview failures are retried; final translation still reports errors. */ }
         }
         private void SetEnabled(bool value) { if (recorder.Recording && !value) FinishRecording(); enabled = value; RefreshState(); }
         private async Task InitializeSpeech() {
@@ -184,41 +275,50 @@ namespace LocalThEn {
             textReady = false; indicatorUntil = DateTime.MinValue;
             bool failed = false;
             try {
-                insertionReason = !shortcut ? "Microphone preview only. To insert in another app, click its text field and hold your Thai or English shortcut." :
+                insertionReason = !shortcut ? "" :
                     !settings.AutoInsert ? "Automatic insertion is turned off in Settings." : "";
                 destination = null; destinationCancelled = false; destinationGeneration++;
                 destinationWindow = Native.GetForegroundWindow();
                 destinationCapture = shortcut && settings.AutoInsert ? TextInsertion.CaptureAsync() : null;
                 recordingMode = mode;
                 translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
+                captureGeneration++; liveSource = lastPreviewSource = ""; nextPreview = DateTime.UtcNow;
+                previewCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 speech.BeginCapture(mode); recorder.Start(settings.Microphone);
                 fromShortcut = shortcut; recordStart = DateTime.UtcNow;
-                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionReason; RefreshState();
+                note = new NoteDocument(mode == DictationMode.Thai ? "th" : "en", ""); SetOutput(""); outputLabel.Text = "Live preview"; detail.Text = ""; error.Text = insertionReason; RefreshState();
                 if (destinationCapture != null) ObserveDestination(destinationCapture, destinationGeneration);
             } catch (Exception ex) {
                 destination = null; destinationCapture = null; destinationGeneration++; busy = true; error.Text = ex.Message; RefreshState();
                 failed = true;
             }
-            if (failed) { await speech.CancelCapture(); busy = false; if (!exiting) RefreshState(); }
+            if (failed) {
+                await speech.CancelCapture();
+                if (previewCancellation != null) { previewCancellation.Dispose(); previewCancellation = null; }
+                busy = false; if (!exiting) RefreshState();
+            }
         }
         private async void FinishRecording() {
             if (!recorder.Recording || busy) return;
             byte[] pcm = recorder.Stop(); Array.Clear(pcm, 0, pcm.Length);
-            busy = true; RefreshState(); var clock = Stopwatch.StartNew();
+            busy = true; captureGeneration++;
+            if (previewCancellation != null) previewCancellation.Cancel();
+            RefreshState(); var clock = Stopwatch.StartNew();
             try {
-                SpeechResult result = await speech.FinishCapture();
+                // Close the audio queue immediately so a slow preview cannot
+                // delay draining the last frames or final recognition.
+                Task<SpeechResult> finalCapture = speech.FinishCapture();
+                await previewTask;
+                SpeechResult result = await finalCapture;
                 if (exiting) return;
-                output.Text = result.text;
-                outputLabel.Text = "SOURCE TRANSCRIPT";
+                note = new NoteDocument(recordingMode == DictationMode.Thai ? "th" : "en", await result.Complete());
+                SetOutput(note.Text);
+                if (String.IsNullOrWhiteSpace(note.Text)) throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone.");
                 bool translating = translateRecording;
-                string text;
-                try { text = await result.Complete(
-                    translating && recordingMode == DictationMode.Thai ? (Func<string, Task<string>>)(s => cleanup.TranslateThaiToEnglish(s, lifetime.Token)) : null,
-                    translating && recordingMode == DictationMode.English ? (Func<string, Task<string>>)(s => cleanup.TranslateEnglishToThai(s, lifetime.Token)) : null); }
+                try { await note.Show(translating, Translate); }
                 catch { cleanupReady = cleanup.GpuReady; throw; }
                 if (exiting) return;
-                if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
-                output.Text = text; outputLabel.Text = translating ? (recordingMode == DictationMode.Thai ? "ENGLISH TRANSLATION" : "THAI TRANSLATION") : "CLEANED TEXT";
+                string text = note.Text; SetOutput(text);
                 if (destinationCapture != null) {
                     try { TextDestination captured = await destinationCapture; if (!destinationCancelled) destination = captured; }
                     catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
@@ -237,13 +337,21 @@ namespace LocalThEn {
                     } catch (Exception ex) {
                         if (!exiting) error.Text = ex.Message + (copied ? " Text is copied; Ctrl+V can paste it manually." : " Use Copy text to paste manually.");
                     }
-                } else {
+                } else if (fromShortcut) {
                     if (String.IsNullOrEmpty(insertionReason)) insertionReason = "No destination text field was captured. Click the text field before holding your dictation shortcut.";
                     error.Text = insertionReason + (copied ? " Text is copied." : " Use Copy text to copy the result.");
                 }
             } catch (Exception ex) {
-                if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "SOURCE TRANSCRIPT · Copy or record again"; }
+                if (!exiting) {
+                    // A live translation is speculative; retain its original
+                    // transcript if recognition or final translation fails.
+                    if (String.IsNullOrWhiteSpace(note.Transcript) && !String.IsNullOrWhiteSpace(liveSource)) {
+                        note = new NoteDocument(recordingMode == DictationMode.Thai ? "th" : "en", liveSource); SetOutput(note.Text);
+                    }
+                    error.Text = ex.Message;
+                }
             } finally {
+                if (previewCancellation != null) { previewCancellation.Dispose(); previewCancellation = null; }
                 destination = null; destinationCapture = null; destinationGeneration++; busy = false;
                 if (!exiting) RefreshState();
             }
@@ -273,7 +381,7 @@ namespace LocalThEn {
         }
         private bool CopyText() {
             if (output.TextLength == 0) return false;
-            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("SOURCE") ? "SOURCE TRANSCRIPT  ·  COPIED" : outputLabel.Text.Contains("TRANSLATION") ? (outputLabel.Text.StartsWith("THAI") ? "THAI TRANSLATION  ·  COPIED" : "ENGLISH TRANSLATION  ·  COPIED") : "CLEANED TEXT  ·  COPIED"; return true; }
+            try { Clipboard.SetText(output.Text); detail.Text = "Note copied."; return true; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {
@@ -282,6 +390,7 @@ namespace LocalThEn {
             using (var dialog = new SettingsForm(settings)) {
                 dialog.ShowDialog(this); keyboard.Configure(settings); settingsOpen = false;
             }
+            if (String.IsNullOrWhiteSpace(note.Transcript)) note = new NoteDocument(settings.PreviewMode, output.Text);
             RefreshState();
         }
         private async void TestSpeech(object sender, EventArgs args) {
@@ -312,6 +421,11 @@ namespace LocalThEn {
             if (recorder.Recording) {
                 mic.Level = recorder.Level; mic.Invalidate(); TimeSpan elapsed = DateTime.UtcNow - recordStart;
                 status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  GPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
+                if (translateRecording && previewTask.IsCompleted && previewCancellation != null && DateTime.UtcNow >= nextPreview &&
+                    !String.IsNullOrWhiteSpace(liveSource) && liveSource != lastPreviewSource) {
+                    lastPreviewSource = liveSource; nextPreview = DateTime.UtcNow.AddSeconds(2);
+                    previewTask = UpdateLiveTranslation(captureGeneration, liveSource, previewCancellation.Token);
+                }
                 if (elapsed.TotalSeconds >= 120) FinishRecording();
             }
             if (destinationCapture != null && !destinationCancelled && Native.GetForegroundWindow() != destinationWindow) CancelDestination();
@@ -321,29 +435,42 @@ namespace LocalThEn {
         private void RefreshState() {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
-            headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (translateRecording ? (recordingMode == DictationMode.Thai ? "Translating Thai to English on your GPU." : "Translating English to Thai on your GPU.") : "Recognizing and cleaning your words on your GPU.") : loading ? "Loading Typhoon, Bark Clean and ChindaMT onto your GPU." : !ready ? "Advance requires a compatible NVIDIA GPU and the complete extracted folder." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + (settings.AutoTranslateEnglishToThai ? ": English → Thai" : ": English") + "\nRelease to insert. Change shortcuts in Settings.";
-            if (!recording) status.Text = loading ? "Loading all three models on GPU…" : busy ? "Finalizing transcript…" : !ready ? "GPU setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
+            headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your text…" : loading ? "Getting ready…" : !ready ? "Setup needed" : "Click to record";
+            hint.Text = recording ? "Click stop or release your shortcut. Your final text is cleaned after recording." : busy ? "Cleaning the recording and preparing your text…" :
+                "Hold " + Hotkeys.Name(settings.ThaiHotkey) + " for Thai  ·  " + Hotkeys.Name(settings.EnglishHotkey) + " for English  ·  Release to insert in another app";
+            if (!recording) status.Text = loading ? "Loading local models…" : busy ? "Please wait…" : !ready ? "Check setup below" :
+                (settings.AutoCopy ? "Auto-copy on" : "Auto-copy off") + "  ·  " + (settings.AutoInsert ? "Cursor insertion on" : "Cursor insertion off");
             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;
             mic.Enabled = recording || (!busy && ready && !testing); mic.Recording = recording; mic.Invalidate();
             activate.Text = enabled ? "●  On" : "Resume"; activate.AccessibleName = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
-            activate.ForeColor = enabled ? Theme.Ready : Theme.Ink; activate.BackColor = enabled ? Theme.ReadySurface : Color.White;
+            activate.ForeColor = enabled ? Theme.Ready : Theme.Ink; activate.BackColor = enabled ? Theme.ReadySurface : Theme.Surface;
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
             modelStatus.Text = loading ? "Typhoon + Bark Clean + ChindaMT · Loading…" : ready ? "Typhoon + Bark Clean + ChindaMT 0.8B · " + speech.GpuName + " · GPU" : "GPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
-            copyButton.Enabled = output.TextLength > 0 && !recording && !busy;
-            clearButton.Enabled = output.TextLength > 0 && !recording && !busy;
-            emptyState.Visible = output.TextLength == 0; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;
+            bool editable = !recording && !busy;
+            output.ReadOnly = !editable;
+            copyButton.Enabled = saveButton.Enabled = pushButton.Enabled = !String.IsNullOrWhiteSpace(output.Text) && editable;
+            clearButton.Enabled = output.TextLength > 0 && editable;
+            thaiButton.Enabled = englishButton.Enabled = transcriptButton.Enabled = translationButton.Enabled = editable && !testing;
+            thaiButton.Selected = (recording ? recordingMode == DictationMode.Thai : settings.PreviewMode == "th"); englishButton.Selected = !thaiButton.Selected;
+            bool translated = recording || busy ? translateRecording : String.IsNullOrWhiteSpace(note.Transcript) ? SelectedTranslation : note.Translated;
+            transcriptButton.Selected = !translated; translationButton.Selected = translated;
+            string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
+            translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
+            outputLabel.Text = recording ? (translateRecording ? "Live translation · Draft" : "Live transcript · Draft") :
+                String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
+            mic.AccessibleName = recording ? "Stop recording" : "Start recording";
+            emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;
             testTypingMenu.Enabled = !busy && !recording && !testing && !loading;
             testSpeechMenu.Enabled = testTypingMenu.Enabled && ready; reloadMenu.Enabled = testTypingMenu.Enabled;
             toolsButton.Enabled = !busy && !recording && !testing;
             bool indicating = indicatorUntil > DateTime.UtcNow;
             tray.Icon = recording ? recordingIcon : loading ? processingIcon : indicating ? textReadyIcon : busy && !textReady ? processingIcon : idleIcon;
             tray.Text = recording ? "Local TH-EN · Listening" : loading ? "Local TH-EN · Loading" : indicating ? "Local TH-EN · Text ready" : busy && !textReady ? "Local TH-EN · Processing" : !ready ? "Local TH-EN · Setup needed" : "Local TH-EN · " + (enabled ? "Ready" : "Paused");
-            if (!busy && !recording && !detail.Text.StartsWith("Finished")) detail.Text = "On this PC  ·  Audio stays in memory  ·  Close to keep Local TH-EN in the tray";
+            if (detail.Text.Length == 0) detail.Text = "Private & offline  ·  Audio stays in memory  ·  Save notes and scratchpad before quitting";
         }
         private void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
         private void HandleClosing(object sender, FormClosingEventArgs args) {
@@ -352,7 +479,7 @@ namespace LocalThEn {
                 if (!balloonShown) { tray.ShowBalloonTip(2500, "Local TH-EN is in the tray", "Your shortcut stays available. Right-click the tray icon to quit.", ToolTipIcon.Info); balloonShown = true; }
                 return;
             }
-            exiting = true; lifetime.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
+            exiting = true; lifetime.Cancel(); if (previewCancellation != null) previewCancellation.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
             tray.Visible = false; tray.Dispose(); idleIcon.Dispose(); recordingIcon.Dispose(); processingIcon.Dispose(); textReadyIcon.Dispose();
         }
     }

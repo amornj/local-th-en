@@ -59,9 +59,9 @@ def main():
         environment={**os.environ,'PIP_CACHE_DIR':str(WORK/'pip-cache')}
         subprocess.run([str(py),'-m','pip','install','torch==2.13.0','--index-url','https://download.pytorch.org/whl/cu130'],check=True,env=environment)
         subprocess.run([str(py),'-m','pip','install','-r',str(ROOT/'windows'/'requirements-advance.txt')],check=True,env=environment)
-    print(r'.\scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-Advance-v2.0.0-Windows-x64')
-    print(r'.build\advance\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-Advance-v2.0.0-Windows-x64')
-    print(r'.\dist\LocalThEn-Advance-v2.0.0-Windows-x64\VerifyLocalThEn.exe')
+    print(r'.\scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-Advance-v2.1.0-Windows-x64')
+    print(r'.build\advance\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-Advance-v2.1.0-Windows-x64')
+    print(r'.\dist\LocalThEn-Advance-v2.1.0-Windows-x64\VerifyLocalThEn.exe')
 
 
 if __name__=='__main__':main()

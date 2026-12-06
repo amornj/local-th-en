@@ -1,0 +1,1631 @@
+diff --git a/Build-Windows.cmd b/Build-Windows.cmd
+--- a/Build-Windows.cmd
++++ b/Build-Windows.cmd
+@@ -2,11 +2,11 @@
+ cd /d "%~dp0"
+ python -B scripts\setup-advance.py
+ if errorlevel 1 goto failed
+-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-Advance-v2.0.0-Windows-x64
++powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-advanceCPU2.1-Windows-x64
+ if errorlevel 1 goto failed
+-.build\advance\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-Advance-v2.0.0-Windows-x64
++.build\advance-cpu\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-advanceCPU2.1-Windows-x64
+ if errorlevel 1 goto failed
+-dist\LocalThEn-Advance-v2.0.0-Windows-x64\VerifyLocalThEn.exe
++dist\LocalThEn-advanceCPU2.1-Windows-x64\VerifyLocalThEn.exe
+ if errorlevel 1 goto failed
+ exit /b 0
+ :failed
+diff --git a/scripts/archive-advance.py b/scripts/archive-advance.py
+--- a/scripts/archive-advance.py
++++ b/scripts/archive-advance.py
+@@ -7,7 +7,7 @@
+ import zipfile
+ 
+ ROOT=Path(__file__).resolve().parents[1]
+-NAME='LocalThEn-Advance-v2.0.0-Windows-x64'
++NAME='LocalThEn-advanceCPU2.1-Windows-x64'
+ 
+ 
+ def sha(path):
+@@ -19,7 +19,8 @@
+     parser.add_argument('--reuse-zip',action='store_true')
+     args=parser.parse_args()
+     source=ROOT/'dist'/NAME
+-    output=ROOT/'.build'/'releases'/'advance-v2.0.0'
++    subprocess.run([str(source/'runtime/python/python.exe'),'-I','-B','-c','import torch; assert torch.version.cuda is None'],check=True)
++    output=ROOT/'.build'/'releases'/'advanceCPU2.1'
+     output.mkdir(parents=True,exist_ok=True)
+     archive=output/(NAME+'.zip')
+     if not args.reuse_zip:
+@@ -30,10 +31,10 @@
+                 package.write(path,Path(NAME)/path.relative_to(source))
+                 if i%500==0:print(f'Archived {i}/{len(files)} files',flush=True)
+         print('Full ZIP bytes:',archive.stat().st_size,flush=True)
+-    manifest={'version':'2.0.0','zip_name':archive.name,'zip_bytes':archive.stat().st_size,'zip_sha256':sha(archive),'parts':[]}
++    manifest={'version':'2.1.0','zip_name':archive.name,'zip_bytes':archive.stat().st_size,'zip_sha256':sha(archive),'parts':[]}
+     chunk_size=1800*1024*1024
+     if archive.stat().st_size < 2*1024**3:
+-        raise RuntimeError('The complete ZIP fits a GitHub asset; publish it directly instead of split packaging.')
++        (output/'SHA256SUMS.txt').write_text(sha(archive)+'  '+archive.name+'\n',encoding='ascii'); print('Complete ZIP ready:',archive); return
+     with archive.open('rb') as stream:
+         index=1
+         while stream.tell()<manifest['zip_bytes']:
+@@ -42,11 +43,11 @@
+             with part.open('wb') as target:
+                 while remaining:
+                     block=stream.read(min(4*1024*1024,remaining));target.write(block);remaining-=len(block)
+-            manifest['parts'].append({'name':part.name,'bytes':part.stat().st_size,'sha256':sha(part),'url':'https://github.com/amornj/local-th-en/releases/download/advance-v2.0.0/'+part.name})
++            manifest['parts'].append({'name':part.name,'bytes':part.stat().st_size,'sha256':sha(part),'url':'https://github.com/amornj/local-th-en/releases/download/advanceCPU2.1/'+part.name})
+             print('Prepared',part.name,part.stat().st_size,flush=True);index+=1
+     manifest_file=output/'advance-download-manifest.json'
+     manifest_file.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+-    bootstrap=output/'Get-Advance-v2.0.0'
++    bootstrap=output/'Get-advanceCPU2.1'
+     bootstrap.mkdir(exist_ok=True)
+     framework=Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319')
+     executable=bootstrap/'Download-Advance.exe'
+@@ -56,7 +57,7 @@
+ 1. Extract this small ZIP into a writable folder with at least 20 GB free.
+ 2. Double-click Download-Advance.exe. It downloads the parts from this GitHub
+    release, verifies SHA-256, and assembles the COMPLETE application ZIP.
+-3. Right-click LocalThEn-Advance-v2.0.0-Windows-x64.zip, choose Extract All,
++3. Right-click LocalThEn-advanceCPU2.1-Windows-x64.zip, choose Extract All,
+    then open LocalThEn.exe inside the extracted folder.
+ 
+ The downloader does not install or start the application automatically.
+@@ -65,14 +66,14 @@
+ from the release into this folder and use the downloader to assemble them.
+ 
+ After extraction the application works offline. No separate model/Python
+-installation is needed. NVIDIA CUDA GPU and a compatible driver required.
+-Verified target: RTX 5070 Ti 16 GB. Extracted application: about 7.1 GB.
++installation is needed. No dedicated GPU required.
++Target: modern Core i5 and 16 GB RAM.
+ 
+ Thai: Typhoon normalization. English: Bark Clean. Translation: ChindaMT 0.8B.
+ Settings has independent Thai-to-English and English-to-Thai checkboxes.
+-Version 2.0.0 appears in the app window. Intended for personal non-commercial use.
++Version 2.1.0 appears in the app window. Intended for personal non-commercial use.
+ ''',encoding='utf-8')
+-    downloader_zip=output/'Get-Advance-v2.0.0.zip'
++    downloader_zip=output/'Get-advanceCPU2.1.zip'
+     with zipfile.ZipFile(downloader_zip,'w',zipfile.ZIP_DEFLATED) as package:
+         for path in sorted(bootstrap.iterdir()):package.write(path,path.name)
+     all_files=[archive,downloader_zip]+[output/p['name'] for p in manifest['parts']]
+diff --git a/scripts/AdvanceDownload.cs b/scripts/AdvanceDownload.cs
+--- a/scripts/AdvanceDownload.cs
++++ b/scripts/AdvanceDownload.cs
+@@ -39,7 +39,7 @@
+             if (args.Contains("--inspect")) { Console.WriteLine(new JavaScriptSerializer().Serialize(manifest)); return; }
+             string directory = AppDomain.CurrentDomain.BaseDirectory;
+             string zip = PathIn(directory, manifest.zip_name);
+-            Console.WriteLine("Local TH-EN Advance v" + manifest.version + " — complete Windows GPU app");
++            Console.WriteLine("Local TH-EN Advance CPU v" + manifest.version + " — complete Windows CPU app");
+             Console.WriteLine("Downloads and assembles the ZIP in this folder. Existing verified parts are reused.");
+             Console.WriteLine("The application is not installed or started automatically.\n");
+             if (File.Exists(zip)) {
+@@ -49,12 +49,12 @@
+             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+             using (var client = new HttpClient(new HttpClientHandler { UseProxy = false })) {
+                 client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+-                client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalThEn-Advance-Downloader/2.0.0");
++                client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalThEn-Advance-CPU-Downloader/2.1.0");
+                 foreach (var part in manifest.parts) {
+                     string target = PathIn(directory, part.name);
+                     if (Verify(target, part.bytes, part.sha256)) { Console.WriteLine("Verified existing " + part.name); continue; }
+                     if (File.Exists(target)) throw new IOException("A different file named " + part.name + " exists. Use a new folder.");
+-                    string prefix = "https://github.com/amornj/local-th-en/releases/download/advance-v" + manifest.version + "/";
++                    string prefix = "https://github.com/amornj/local-th-en/releases/download/advanceCPU2.1/";
+                     if (!part.url.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidDataException("Unexpected download address.");
+                     if (args.Contains("--assemble-only")) throw new IOException("Missing verified part: " + part.name);
+                     string partial = target + ".partial";
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+-# Advance branch
++# advanceCPU2.1 branch
+ 
+-This branch builds **Local TH-EN Advance v2.0.0**, the personal Windows GPU app with Typhoon, Bark Clean and ChindaMT, plus translation in both directions. See [Advance instructions](README-ADVANCE.md). The original CPU/macOS documentation below describes the stable `main` branch.
++Local TH-EN Advance CPU v2.1 targets modern Core i5 PCs without a dedicated GPU. See [Advance CPU instructions](README-ADVANCE.md). The documentation below describes the stable main branch.
+ 
+ # Local TH-EN for Windows and macOS
+ 
+diff --git a/README-ADVANCE.md b/README-ADVANCE.md
+--- a/README-ADVANCE.md
++++ b/README-ADVANCE.md
+@@ -1,37 +1,45 @@
+-# Local TH-EN Advance v2.0.0
++# Local TH-EN advanceCPU2.1
+ 
+-A portable Windows dictation app for a personal NVIDIA GPU PC. All three models and private runtimes are bundled. After extraction, it works offline without Python, Ollama, an account or an API key.
++Experimental Windows x64 CPU-only variant for modern Core i5 PCs (AVX2, 16 GB RAM recommended). No dedicated GPU is required. The stable GPU Advance and Main builds are independent.
+ 
+-Download **Get-Advance-v2.0.0.zip** from the [Advance v2.0.0 release](https://github.com/amornj/local-th-en/releases/tag/advance-v2.0.0). Extract it, then run `Download-Advance.exe` to download the verified parts and assemble the complete app ZIP. Extract that ZIP and open `LocalThEn.exe`. The complete ZIP is about 5.6 GB; the extracted app is about 7.1 GB. GitHub's per-file limit requires the split download.
++| Hotkey | Processing |
++| --- | --- |
++| Right Alt | Thai: Typhoon Nemotron 0.6B INT8 via sherpa-onnx |
++| Right Ctrl | English: Underdog Bark 3.0 Clean with CPU dynamic INT8 linear layers (FP32 if the quantized backend is absent) |
++| Optional translation | ChindaMT 0.8B Q4_K_M via CPU llama.cpp |
+ 
+-| Hold to speak | Processing |
+-| --- | --- |
+-| Right Alt | Thai: Typhoon ASR Streaming Nemotron 0.6B, followed by the existing Thai Unicode/whitespace normalization |
+-| Right Ctrl | English: Underdog Bark 3.0 Clean recognizes speech and removes disfluencies in the speech model |
++All models are resident. Bark defaults to four compute threads (one inter-op thread); the compressed model is decoded once at startup. Long English recordings are segmented near quiet frames. Thai uses streaming recognition and the existing normalization. Thai and English written-out cardinal numbers are automatically converted to Arabic digits in previews, final transcripts and translated output (eighty → 80, แปดสิบห้า → 85). Common idioms are protected and ambiguous forms are left unchanged. Translation settings, insertion safety and hotkeys remain unchanged. CPU settings and mutex are separate; Chinda uses loopback port 18397.
+ 
+-Choose a text field, hold the corresponding key, speak and release. Completed text is shown, copied and inserted according to Settings. Closing the window keeps the app in the tray; use Tools → Quit to exit.
++## Switch output language
++After recording, click Thai or English above the output. The original transcription is kept exactly, and the first requested translation is cached for instant switching. This works whether automatic translation is enabled or disabled. Copy text copies the selected view; switching does not reinsert text in another app. Clear or a new recording resets both views.
+ 
+-With automatic copying enabled, insertion uses one `Ctrl+V` in the original focused field. With copying off, it sends Unicode typing without changing the clipboard. Field checks run on a separate background thread. Changing the destination, its text or an exposed cursor cancels insertion; the app keeps the completed result for manual copying. Tools → Test typing tests insertion with a Thai/English/emoji sample after a ten-second countdown.
++## Build
++Requires Python 3.14 x64 and .NET Framework 4.8. Run from a fresh checkout:
++```powershell
++python -B scripts/setup-advance.py
++.\scripts\build-windows.ps1 -Test
++.build\advance-cpu\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-advanceCPU2.1-Windows-x64
++.\dist\LocalThEn-advanceCPU2.1-Windows-x64\VerifyLocalThEn.exe
++```
++Setup fetches pinned models and a CPU-only Torch wheel and llama.cpp runtime. The package bundles separate app-local Microsoft C++ runtime DLLs beside Python and llama-server. Do not reuse a CUDA Python runtime for a CPU distribution. No model downloads are needed after provisioning.
+ 
+-Settings has two independent translation checkboxes:
++Benchmark the existing 16 kHz mono PCM fixture:
++```powershell
++.build\advance-cpu\venv\Scripts\python.exe -B Tests\BenchmarkBarkCpu.py path-to-english.pcm --precision int8
++```
++Performance varies by CPU, memory and recording. This is not a measured guarantee for all Core i5 computers.
+ 
+-- **Auto translate Thai to English**: Thai dictation → ChindaMT 0.8B → English.
+-- **Auto translate English to Thai**: English dictation → ChindaMT 0.8B → Thai.
++Bark is licensed CC BY-NC 4.0 (personal non-commercial use). All upstream notices are included; no clinical validation is implied. Review recognized numbers and terminology.
+ 
+-Both default to off and remember your choices. Both may be enabled together: only the recording's source-language option applies, and translation happens once. The option is captured when a recording starts. Failed, incomplete or wrong-language translations keep the source text available without automatic copying or insertion.
++## Initial CPU benchmark (Core i5-14400F, AVX2)
++Warm Bark inference on a 16 kHz test recording repeated/truncated to the specified duration, using four threads:
+ 
+-Typhoon retains the current Thai behavior; no Thai grammar rewriting is added. Bark performs English cleanup directly, so there is no second English text-cleanup model. Chinda performs translation only.
++| Audio length | FP32 | Dynamic INT8 linear |
++| --- | ---: | ---: |
++| 10 seconds | 0.824 s | 0.535 s |
++| 30 seconds | 2.205 s | 1.365 s |
+ 
+-## Requirements and GPU behavior
++The 30-second output matched. The 10-second INT8 output omitted two trailing words in the clipped repeat. This is a small fixture test, not a comprehensive accuracy benchmark. The startup load took about 31 seconds for INT8; models stay resident. The test used CPU inference in the locally available Torch CUDA wheel; a CPU-only wheel must be used to build a distribution.
+ 
+-Windows 10/11 x64, .NET Framework 4.8, an NVIDIA CUDA GPU and a compatible installed NVIDIA driver. The first verified target is an RTX 5070 Ti with 16 GB VRAM. Typhoon's neural inference and Bark run on CUDA; Chinda's GGUF model is fully offloaded through llama.cpp Vulkan. Models stay resident while paused or in the tray. There is no automatic CPU model fallback. CPU work includes the window, microphone input, token handling, audio feature extraction and shape bookkeeping.
+ 
+-Keep the complete extracted folder together. The app window and title show **Advance v2.0.0**. Preferences are stored separately in `%LOCALAPPDATA%/LocalThEnAdvance`, and its translation server uses loopback port **18395**.
+-
+-## Building
+-
+-Run `python -B scripts/setup-advance.py`, then run the build commands printed by that script. The build uses an isolated environment under `.build/advance/venv`; no global Python packages are changed. `windows/assets-advance.json` pins model revisions and checksums. `windows/requirements-advance.txt` records the verified build environment.
+-
+-`VerifyLocalThEn.exe` in the portable folder checks dependency isolation, both GPU speech models, Chinda's complete GPU offload, silence, repeated captures and translation in both directions. Real-speech fixtures are test inputs and are not bundled as recording history.
+-
+-Third-party licenses and notices accompany the package. Bark is CC BY-NC 4.0; this build is intended for personal, non-commercial use. Review names, numbers and meaning in generated text.
++Development validation: 67 native checks passed; real Thai and English PCM speech and silence passed. Chinda translated the meeting fixture in both directions using the CPU CLI (approximately 0.41–0.45 s for prompt evaluation and generation). The full loopback smoke check was blocked by the sandbox socket permission.
+diff --git a/Tests/PortableSmoke.cs b/Tests/PortableSmoke.cs
+--- a/Tests/PortableSmoke.cs
++++ b/Tests/PortableSmoke.cs
+@@ -12,6 +12,14 @@
+             catch (Exception ex) { Console.Error.WriteLine("Verification failed: " + ex); return 1; }
+         }
+         private static async Task Run(string[] args) {
++            // Check the package even when a system-wide VC++ installation would
++            // allow the models to load and mask an incomplete portable bundle.
++            foreach (string directory in new[] { "runtime/python", "tools/llama" }) {
++                foreach (string name in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" }) {
++                    string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, directory, name);
++                    if (!File.Exists(path)) throw new Exception("Portable Visual C++ runtime is missing: " + path);
++                }
++            }
+             var settings = new Settings(); settings.Discover();
+             string root = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\') + "\\";
+             foreach (string path in new[] { settings.PythonPath, settings.SpeechModelPath, settings.EnglishModelPath, settings.ServerPath, settings.ModelPath }) {
+@@ -22,10 +30,10 @@
+             using (var translation = new LocalModel(settings)) {
+                 ModelWeights.Validate(settings.ModelPath);
+                 await Task.WhenAll(speech.Load(settings), translation.EnsureReady(CancellationToken.None));
+-                if (!translation.GpuReady) throw new Exception("Chinda was not fully offloaded to GPU.");
+-                Console.WriteLine("GPU: " + speech.GpuName + "; Typhoon CUDA, Bark CUDA, Chinda Vulkan (all layers).");
++                if (!translation.CpuReady) throw new Exception("Chinda CPU server did not become ready.");
++                Console.WriteLine("CPU: " + speech.DeviceName + "; Typhoon INT8, Bark CPU, Chinda CPU.");
+                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English }) {
+-                    if (!speech.Ready || (await speech.Transcribe(new byte[32000], mode)).text != "") throw new Exception("GPU silence check failed.");
++                    if (!speech.Ready || (await speech.Transcribe(new byte[32000], mode)).text != "") throw new Exception("CPU silence check failed.");
+                     speech.BeginCapture(mode);
+                     for (int i = 0; i < 10; i++) speech.AddAudio(new byte[3200]);
+                     if ((await speech.FinishCapture()).text != "") throw new Exception("Streaming silence check failed.");
+@@ -50,7 +58,7 @@
+                     string converted = await result.Complete(s => translation.TranslateThaiToEnglish(s, CancellationToken.None), s => translation.TranslateEnglishToThai(s, CancellationToken.None));
+                     Console.WriteLine("PASS " + mode + " speech translated once: " + converted);
+                 }
+-                Console.WriteLine("PASS: isolated offline paths, all three GPU models, both language modes, silence, repeated captures and translation in both directions.");
++                Console.WriteLine("PASS: isolated offline paths, all three CPU models, both language modes, silence, repeated captures and translation in both directions.");
+             }
+         }
+     }
+diff --git a/Tests/WindowsTests.cs b/Tests/WindowsTests.cs
+--- a/Tests/WindowsTests.cs
++++ b/Tests/WindowsTests.cs
+@@ -29,6 +29,85 @@
+                 Requests.Add(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(await request.Content.ReadAsStringAsync()));
+                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responses.Dequeue(), Encoding.UTF8, "application/json") };
+             }
++        }
++        private static async Task CheckNumbers() {
++            var cases = new[] {
++                new[] {"eighty", "80"},
++                new[] {"80 point five", "80.5"},
++                new[] {"85จุดห้า", "85.5"},
++                new[] {"ร้อยละแปด", "ร้อยละ8"},
++                new[] {"Eighty-five patients and twenty-three doctors.", "85 patients and 23 doctors."},
++                new[] {"one hundred and twenty-five", "125"},
++                new[] {"two thousand three hundred forty-five", "2345"},
++                new[] {"one million two hundred thousand and five", "1200005"},
++                new[] {"minus zero point five", "-0.5"},
++                new[] {"eighty five point two five", "85.25"},
++                new[] {"five and ten", "5 and 10"},
++                new[] {"one two three", "1 2 3"},
++                new[] {"Someone chose one of the options; 80.5 remains.", "Someone chose one of the options; 80.5 remains."},
++                new[] {"แปดสิบห้า", "85"},
++                new[] {"ยี่สิบเอ็ด", "21"},
++                new[] {"หนึ่งร้อยยี่สิบสาม", "123"},
++                new[] {"สองล้านสามแสนห้าหมื่น", "2350000"},
++                new[] {"ลบสามจุดศูนย์ห้า", "-3.05"},
++                new[] {"อายุแปดสิบห้าปี", "อายุ85ปี"},
++                new[] {"ให้ยาห้ากรัม", "ให้ยา5กรัม"},
++                new[] {"วันที่ ๒๓ ธันวาคม", "วันที่ 23 ธันวาคม"},
++                new[] {"สามีไปนั่งเก้าอี้และขึ้นรถสองแถว", "สามีไปนั่งเก้าอี้และขึ้นรถสองแถว"},
++                new[] {"แปดสิบห้า mg, eighty milligrams", "85 mg, 80 milligrams"}
++            };
++            foreach (var pair in cases) {
++                string actual = NumberNormalizer.Normalize(pair[0]);
++                Check(actual == pair[1], "number normalization: " + pair[0] + " -> " + pair[1] + " (actual: " + actual + ")");
++                Check(NumberNormalizer.Normalize(actual) == actual, "idempotent number normalization: " + pair[1]);
++            }
++            var dictated = new SpeechResult { language = "en", text = "eighty", segments = new[] { new SpeechSegment { language = "en", text = "eighty" } } };
++            Check(await dictated.Complete() == "80", "untranslated English output normalized");
++            Check(await dictated.Complete(null, input => {
++                Check(input == "80", "number normalized before translation"); return Task.FromResult("แปดสิบ");
++            }) == "80", "translated Thai output normalized");
++            dictated = new SpeechResult { language = "th", text = "แปดสิบห้า", segments = new[] { new SpeechSegment { language = "th", text = "แปดสิบห้า" } } };
++            Check(await dictated.Complete() == "85", "untranslated Thai output normalized");
++            Check(await dictated.Complete(input => {
++                Check(input == "85", "Thai number normalized before translation"); return Task.FromResult("eighty-five");
++            }) == "85", "translated English output normalized");
++        }
++        private static async Task CheckBilingualOutput() {
++            const string thai = "\u0e2d\u0e32\u0e22\u0e38 85 \u0e1b\u0e35";
++            const string english = "85 years old";
++            foreach (string sourceLanguage in new[] { "th", "en" }) {
++                foreach (bool autoTranslate in new[] { false, true }) {
++                    string targetLanguage = sourceLanguage == "th" ? "en" : "th";
++                    string source = sourceLanguage == "th" ? thai : english;
++                    string translated = sourceLanguage == "th" ? english : thai;
++                    int calls = 0;
++                    Func<string, Task<string>> th = value => {
++                        Check(sourceLanguage == "th" && value == source, "Thai translation uses original source"); calls++;
++                        return Task.FromResult("eighty-five years old");
++                    };
++                    Func<string, Task<string>> en = value => {
++                        Check(sourceLanguage == "en" && value == source, "English translation uses original source"); calls++;
++                        return Task.FromResult(thai);
++                    };
++                    var view = new BilingualOutput(sourceLanguage, source);
++                    if (autoTranslate) await view.SelectAsync(targetLanguage, th, en);
++                    Check(view.SelectedText == (autoTranslate ? translated : source), "initial display " + sourceLanguage + " auto=" + autoTranslate);
++                    Check(await view.SelectAsync(targetLanguage, th, en) == translated, "switch to translated version");
++                    Check(await view.SelectAsync(sourceLanguage, th, en) == source, "restore exact original transcription");
++                    Check(await view.SelectAsync(targetLanguage, th, en) == translated && calls == 1, "repeat switch uses cached translation");
++                    Check(await view.SelectAsync(sourceLanguage, null, null) == source && view.HasLanguage(targetLanguage), "cached source works without model");
++                }
++            }
++            var failed = new BilingualOutput("en", "Hello.");
++            bool rejected = false;
++            try { await failed.SelectAsync("th", null, input => { throw new InvalidOperationException("model unavailable"); }); }
++            catch (InvalidOperationException) { rejected = true; }
++            Check(rejected && failed.SelectedText == "Hello." && !failed.HasLanguage("th"), "translation failure preserves source and permits retry");
++            Check(await failed.SelectAsync("th", null, input => Task.FromResult(thai)) == thai, "translation can retry");
++            var number = new BilingualOutput("en", "eighty-five");
++            Check(await number.SelectAsync("th", null, null) == "85", "number-only recording is shared by both languages without translation");
++            var fresh = new BilingualOutput("th", thai);
++            Check(!fresh.HasLanguage("en"), "new recording has no stale cached translation");
+         }
+         private static async Task CheckTranslation() {
+             var thai = new SpeechResult { text = "สวัสดีครับ", language = "th", segments = new[] {
+@@ -117,13 +196,13 @@
+                 Check(roundtrip.ThaiHotkey == 0x77 && roundtrip.EnglishHotkey == 0x78, "both custom keys survive preference serialization");
+                 Check(roundtrip.AutoTranslateThaiToEnglish && roundtrip.AutoTranslateEnglishToThai, "both enabled translation options survive preference serialization");
+                 var legacy = preferencesJson.Deserialize<Settings>("{\"CpuThreads\":8,\"AutoHotkey\":121,\"PreviewMode\":\"auto\",\"ThaiHotkey\":119,\"EnglishHotkey\":120}"); legacy.Normalize();
+-                Check(legacy.ThaiHotkey == 0x77 && legacy.EnglishHotkey == 0x78 && legacy.PreviewMode == "th" && Settings.CpuThreads == 2, "old automatic mode and thread preferences are ignored while Thai/English keys survive");
++                Check(legacy.ThaiHotkey == 0x77 && legacy.EnglishHotkey == 0x78 && legacy.PreviewMode == "th" && Settings.CpuThreads == 4, "old automatic mode and thread preferences are ignored while Thai/English keys survive");
+                 Check(!legacy.AutoTranslateThaiToEnglish && !legacy.AutoTranslateEnglishToThai, "existing preferences keep Thai output until translation is enabled");
+                 var saved = preferencesJson.Serialize(legacy);
+                 Check(!saved.Contains("CpuThreads") && !saved.Contains("AutoHotkey"), "removed automatic and CPU preferences are not saved again");
+                 roundtrip.EnglishHotkey = roundtrip.ThaiHotkey; roundtrip.Normalize();
+                 Check(roundtrip.ThaiHotkey == 0xA5 && roundtrip.EnglishHotkey == 0xA3, "corrupt stored shortcuts recover to valid defaults");
+-                Check(Settings.CleanupApiBase == "http://127.0.0.1:18395/v1", "Chinda uses a separate local port from Local Wispr");
++                Check(Settings.CleanupApiBase == "http://127.0.0.1:18397/v1", "Chinda uses a separate local port from Local Wispr");
+                 var routed = new SpeechResult { segments = new[] {
+                     new SpeechSegment { language = "th", text = "สวัสดีครับ" },
+                     new SpeechSegment { language = "en", text = "hello hello world" },
+@@ -139,8 +218,10 @@
+                 catch (InvalidOperationException) { truncated = true; }
+                 Check(truncated, "truncated Chinda output is rejected");
+                 CheckTranslation().GetAwaiter().GetResult();
+-                Check(Settings.DataDirectory.EndsWith("\\LocalThEnAdvance"), "Thai preferences use an independent directory");
+-                Check(Settings.CpuThreads == 2, "CPU audio processing threads remain fixed at two");
++                CheckNumbers().GetAwaiter().GetResult();
++                CheckBilingualOutput().GetAwaiter().GetResult();
++                Check(Settings.DataDirectory.EndsWith("\\LocalThEnAdvanceCpu"), "Thai preferences use an independent directory");
++                Check(Settings.CpuThreads == 4, "CPU inference defaults to four threads");
+ 
+                 string insertionWarning;
+                 Check(TextInsertion.SupportsInsertion(ControlType.Edit, false, false, true, false), "multiline text editors without ValuePattern support automatic insertion");
+@@ -175,11 +256,11 @@
+                 }
+                 Check(SpeechWorker.Quote(@"C:\model files\") == "\"C:\\model files\\\\\"", "Windows argument quoting preserves a trailing backslash");
+                 Check(SpeechWorker.Quote("a\"b") == "\"a\\\"b\"", "Windows argument quoting escapes embedded quotes");
+-                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "typhoon-nemotron-gpu");
++                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "typhoon-nemotron-int8");
+                 Directory.CreateDirectory(application); Directory.CreateDirectory(model);
+                 Check(!RuntimePaths.IsSpeechModel(model), "incomplete model directories are rejected");
+                 foreach (string name in RuntimePaths.SpeechFiles) File.WriteAllText(Path.Combine(model, name), "fixture");
+-                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find every required Typhoon GPU asset");
++                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find every required Typhoon CPU asset");
+                 string python = Path.Combine(application, "runtime", "python", "python.exe");
+                 Directory.CreateDirectory(Path.GetDirectoryName(python)); File.WriteAllText(python, "fixture");
+                 Check(RuntimePaths.FindPython(application) == python, "bundled Python takes precedence over external installations");
+diff --git a/Tests/BenchmarkBarkCpu.py b/Tests/BenchmarkBarkCpu.py
+new file mode 100644
+--- /dev/null
++++ b/Tests/BenchmarkBarkCpu.py
+@@ -0,0 +1,30 @@
++"""Measure real CPU Bark latency on a 16 kHz mono signed 16-bit PCM recording."""
++import argparse
++from pathlib import Path
++import sys
++import time
++import numpy as np
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / "windows"))
++from bark_cpu import Engine
++
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument("pcm", type=Path)
++parser.add_argument("--precision", choices=["fp32", "int8"], default="int8")
++parser.add_argument("--model", type=Path, default=ROOT / "models/bark-clean")
++args = parser.parse_args()
++audio = np.fromfile(args.pcm, dtype="<i2").astype(np.float32) / 32768
++if len(audio) < 3200:
++    parser.error("Provide at least 0.2 seconds of audio")
++start = time.perf_counter()
++engine = Engine(args.model, 4, int8=args.precision == "int8")
++print("Precision:", engine.precision, "startup seconds:", round(time.perf_counter()-start, 3))
++for duration in (10, 30):
++    clip = np.resize(audio, duration * 16000)
++    for threads in (2, 4, 6, 8):
++        engine.torch.set_num_threads(threads)
++        start = time.perf_counter()
++        text = engine.transcribe(clip)
++        elapsed = time.perf_counter()-start
++        print(duration, threads, round(elapsed, 3), round(elapsed/duration, 3), repr(text), flush=True)
+diff --git a/scripts/build-windows.ps1 b/scripts/build-windows.ps1
+--- a/scripts/build-windows.ps1
++++ b/scripts/build-windows.ps1
+@@ -7,7 +7,7 @@
+ $frameworkRoot = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+ $compiler = Join-Path $frameworkRoot 'csc.exe'
+ if (-not (Test-Path -LiteralPath $compiler)) { throw 'Enable .NET Framework 4.8 before building.' }
+-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $projectRoot 'dist\LocalThEn-Windows-x64' }
++if (-not $OutputDirectory) { $OutputDirectory = Join-Path $projectRoot 'dist\LocalThEn-advanceCPU2.1-Windows-x64' }
+ elseif (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $projectRoot $OutputDirectory }
+ $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+ New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+@@ -26,7 +26,7 @@
+ foreach ($reference in @('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll')) { $common += "/reference:$frameworkRoot\WPF\$reference" }
+ & $compiler @common /target:winexe "/out:$OutputDirectory\LocalThEn.exe" "/win32manifest:$projectRoot\windows\app.manifest" "/win32icon:$iconPath" @sources
+ if ($LASTEXITCODE -ne 0) { throw 'Windows app build failed.' }
+-foreach ($name in @('speech_worker.py','typhoon.py','nemotron_gpu.py','bark_gpu.py','bark_runtime.py','assets-advance.json','THIRD-PARTY-NOTICES.md','START-HERE.txt')) {
++foreach ($name in @('speech_worker.py','typhoon.py','assets.json','bark_cpu.py','bark_runtime.py','assets-advance.json','THIRD-PARTY-NOTICES.md','START-HERE.txt')) {
+     Copy-Item -LiteralPath (Join-Path $projectRoot "windows\$name") -Destination $OutputDirectory -Force
+ }
+ Copy-Item -LiteralPath (Join-Path $projectRoot 'README-ADVANCE.md') -Destination (Join-Path $OutputDirectory 'README.md') -Force
+diff --git a/scripts/package-advance.py b/scripts/package-advance.py
+--- a/scripts/package-advance.py
++++ b/scripts/package-advance.py
+@@ -1,4 +1,4 @@
+-"""Assemble the complete Windows GPU app using the isolated build environment.
++"""Assemble the complete Windows CPU app using the isolated build environment.
+ 
+ Run with .build/advance/venv/Scripts/python.exe after build-windows.ps1.
+ Only the three selected model directories and their runtime dependencies ship.
+@@ -7,6 +7,7 @@
+ import hashlib
+ import importlib.metadata as metadata
+ import json
++import os
+ from pathlib import Path
+ import re
+ import shutil
+@@ -20,6 +21,9 @@
+ 
+ 
+ def runtime(destination):
++    import torch
++    if torch.version.cuda is not None:
++        raise RuntimeError('A CPU-only PyTorch wheel is required for distribution.')
+     if destination.exists() and any(destination.iterdir()):
+         raise RuntimeError('The private runtime destination must be empty.')
+     destination.mkdir(parents=True)
+@@ -35,7 +39,7 @@
+             archive.write(item,relative.as_posix())
+     site=destination/'Lib'/'site-packages'
+     site.mkdir(parents=True)
+-    todo=['torch','transformers','constriction','onnxruntime-gpu','librosa','soundfile','soxr']
++    todo=['torch','transformers','constriction','sherpa-onnx','onnxruntime','librosa','soundfile','soxr']
+     seen=set(); packages=[]; environment=default_environment(); environment['extra']=''
+     while todo:
+         name=todo.pop(); normalized=re.sub(r'[-_.]+','-',name.lower())
+@@ -76,13 +80,20 @@
+     python=output/'runtime'/'python'
+     if not reuse_runtime: runtime(python)
+     elif not (python/'python.exe').is_file(): raise RuntimeError('No assembled runtime to reuse.')
+-    shutil.copytree(ROOT/'tools'/'llama-advance',output/'tools'/'llama',dirs_exist_ok=True)
++    else:
++        import subprocess
++        subprocess.run([str(python/'python.exe'),'-I','-B','-c','import torch; assert torch.version.cuda is None'],check=True)
++    shutil.copytree(ROOT/'tools'/'llama-advance-cpu',output/'tools'/'llama',dirs_exist_ok=True)
+     shutil.copytree(ROOT/'licenses'/'advance',output/'licenses',dirs_exist_ok=True)
+     shutil.copy2(ROOT/'models'/'bark-clean'/'LICENSE',output/'licenses'/'Bark-CC-BY-NC-4.0.txt')
+     shutil.copy2(ROOT/'models'/'bark-clean'/'NOTICE',output/'licenses'/'Bark-NOTICE.txt')
+     for name in ['vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','vcomp140.dll']:
+-        source=Path('C:/Windows/System32')/name
+-        if source.exists(): shutil.copy2(source,python/name)
++        source=Path(os.environ['WINDIR'])/'System32'/name
++        if not source.is_file(): raise RuntimeError('Build machine is missing '+str(source))
++        # llama is a separate process: Python's private DLL directory is not
++        # searched when Windows loads llama-server.exe or its dependencies.
++        for destination in [python,output/'tools'/'llama']:
++            shutil.copy2(source,destination/name)
+     notice=ROOT/'models'/'typhoon-nemotron-int8'/'nvidia'/'NOTICES.txt'
+     if notice.exists(): shutil.copy2(notice,output/'licenses'/'NVIDIA-NOTICES.txt')
+     shutil.copy2(ROOT/'README-ADVANCE.md',output/'README.md')
+diff --git a/scripts/setup-advance.py b/scripts/setup-advance.py
+--- a/scripts/setup-advance.py
++++ b/scripts/setup-advance.py
+@@ -1,4 +1,4 @@
+-"""Download checksum-pinned Advance assets and create a private CUDA build environment."""
++"""Download checksum-pinned Advance assets and create a private CPU build environment."""
+ import argparse
+ from concurrent.futures import ThreadPoolExecutor
+ import hashlib
+@@ -12,7 +12,7 @@
+ import zipfile
+ 
+ ROOT=Path(__file__).resolve().parents[1]
+-WORK=ROOT/'.build'/'advance'
++WORK=ROOT/'.build'/'advance-cpu'
+ 
+ 
+ def download(url,path,expected):
+@@ -46,7 +46,7 @@
+         for result in pool.map(lambda task:download(*task),tasks):pass
+     llama=lock['llama']; archive=WORK/'downloads'/llama['url'].rsplit('/',1)[1]
+     download(llama['url'],archive,llama['sha256'])
+-    target=ROOT/'tools'/'llama-advance';target.mkdir(exist_ok=True)
++    target=ROOT/'tools'/'llama-advance-cpu';target.mkdir(exist_ok=True)
+     with zipfile.ZipFile(archive) as package:
+         for item in package.infolist():
+             name=Path(item.filename).name
+@@ -57,11 +57,13 @@
+         env=WORK/'venv';py=env/'Scripts'/'python.exe'
+         if not py.exists():venv.create(env,with_pip=True)
+         environment={**os.environ,'PIP_CACHE_DIR':str(WORK/'pip-cache')}
+-        subprocess.run([str(py),'-m','pip','install','torch==2.13.0','--index-url','https://download.pytorch.org/whl/cu130'],check=True,env=environment)
++        subprocess.run([str(py),'-m','pip','install','torch==2.13.0','--index-url','https://download.pytorch.org/whl/cpu'],check=True,env=environment)
+         subprocess.run([str(py),'-m','pip','install','-r',str(ROOT/'windows'/'requirements-advance.txt')],check=True,env=environment)
+-    print(r'.\scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-Advance-v2.0.0-Windows-x64')
+-    print(r'.build\advance\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-Advance-v2.0.0-Windows-x64')
+-    print(r'.\dist\LocalThEn-Advance-v2.0.0-Windows-x64\VerifyLocalThEn.exe')
++    if not args.assets_only:
++        subprocess.run([str(py),'-c','import torch; assert torch.version.cuda is None'],check=True)
++    print(r'.\scripts\build-windows.ps1 -Test -OutputDirectory dist\LocalThEn-advanceCPU2.1-Windows-x64')
++    print(r'.build\advance-cpu\venv\Scripts\python.exe -B scripts\package-advance.py dist\LocalThEn-advanceCPU2.1-Windows-x64')
++    print(r'.\dist\LocalThEn-advanceCPU2.1-Windows-x64\VerifyLocalThEn.exe')
+ 
+ 
+ if __name__=='__main__':main()
+diff --git a/windows/AppVersion.cs b/windows/AppVersion.cs
+--- a/windows/AppVersion.cs
++++ b/windows/AppVersion.cs
+@@ -8,8 +8,8 @@
+ 
+ namespace LocalThEn {
+     internal static class AppVersion {
+-        public const string Number = "2.0.0";
+-        public const string Display = "v" + Number;
+-        public const string Title = "Local TH-EN Advance";
++        public const string Number = "2.1.0";
++        public const string Display = "v2.1";
++        public const string Title = "Local TH-EN Advance CPU";
+     }
+ }
+diff --git a/windows/Settings.cs b/windows/Settings.cs
+--- a/windows/Settings.cs
++++ b/windows/Settings.cs
+@@ -6,8 +6,8 @@
+ 
+ namespace LocalThEn {
+     public sealed class Settings {
+-        public const string CleanupModelId = "local-th-en-advance-chindamt-0.8b";
+-        public const string CleanupApiBase = "http://127.0.0.1:18395/v1";
++        public const string CleanupModelId = "local-th-en-advance-cpu-chindamt-0.8b";
++        public const string CleanupApiBase = "http://127.0.0.1:18397/v1";
+         public string PythonPath = "";
+         public string SpeechModelPath = "";
+         public string EnglishModelPath = "";
+@@ -17,7 +17,7 @@
+         public string ModelId { get { return CleanupModelId; } set { } }
+         public string GetApiKey() { return ""; }
+         public void SetApiKey(string value) { }
+-        public const int CpuThreads = 2;
++        public const int CpuThreads = 4;
+         public int ThaiHotkey = 0xA5;
+         public int EnglishHotkey = 0xA3;
+         public string PreviewMode = "th";
+@@ -28,7 +28,7 @@
+         public int Microphone = -1;
+ 
+         public static string DataDirectory {
+-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalThEnAdvance"); }
++            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalThEnAdvanceCpu"); }
+         }
+         public static Settings Load() {
+             var result = new Settings();
+diff --git a/windows/Program.cs b/windows/Program.cs
+--- a/windows/Program.cs
++++ b/windows/Program.cs
+@@ -7,8 +7,8 @@
+         [STAThread]
+         private static void Main() {
+             bool first;
+-            using (var mutex = new Mutex(true, @"Local\LocalThEnAdvance", out first)) {
+-                if (!first) { MessageBox.Show("Local TH-EN Advance is already running. Open it from the system tray.", AppVersion.Title); return; }
++            using (var mutex = new Mutex(true, @"Local\LocalThEnAdvanceCpu", out first)) {
++                if (!first) { MessageBox.Show("Local TH-EN Advance CPU is already running. Open it from the system tray.", AppVersion.Title); return; }
+                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                 try { Application.Run(new MainForm(Settings.Load())); }
+                 catch (Exception) { MessageBox.Show("Local TH-EN could not start. Check the Windows build and local model paths.", "Local TH-EN"); }
+diff --git a/windows/RuntimePaths.cs b/windows/RuntimePaths.cs
+--- a/windows/RuntimePaths.cs
++++ b/windows/RuntimePaths.cs
+@@ -5,7 +5,7 @@
+ 
+ namespace LocalThEn {
+     internal static class RuntimePaths {
+-        internal static readonly string[] SpeechFiles = { "encoder.onnx", "encoder.onnx.data", "decoder.onnx", "joiner.onnx", "genai_config.json", "tokens.txt" };
++        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" };
+         private static IEnumerable<string> Directories(string applicationDirectory) {
+             var directory = new DirectoryInfo(applicationDirectory);
+             for (int i = 0; directory != null && i < 3; i++, directory = directory.Parent) yield return directory.FullName;
+@@ -18,7 +18,7 @@
+         }
+         internal static string FindSpeechModel(string applicationDirectory) {
+             foreach (string directory in Directories(applicationDirectory)) {
+-                string candidate = Path.Combine(directory, "models", "typhoon-nemotron-gpu");
++                string candidate = Path.Combine(directory, "models", "typhoon-nemotron-int8");
+                 if (IsSpeechModel(candidate)) return candidate;
+             }
+             return "";
+diff --git a/windows/SpeechWorker.cs b/windows/SpeechWorker.cs
+--- a/windows/SpeechWorker.cs
++++ b/windows/SpeechWorker.cs
+@@ -18,7 +18,7 @@
+         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8000000 };
+         public bool Ready { get; private set; }
+         public double LoadSeconds { get; private set; }
+-        public string GpuName { get; private set; }
++        public string DeviceName { get; private set; }
+         public event Action<string> Partial;
+         public SpeechWorker() : this(false) { }
+         internal SpeechWorker(bool diagnostics) { this.diagnostics = diagnostics; }
+@@ -48,12 +48,12 @@
+             if (!Ready || process == null || process.HasExited) throw new InvalidOperationException("Reload the speech model first.");
+             await process.StandardInput.WriteLineAsync(json.Serialize(request)).ConfigureAwait(false);
+             await process.StandardInput.FlushAsync().ConfigureAwait(false);
+-            return await Read(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
++            return await Read(TimeSpan.FromSeconds(240)).ConfigureAwait(false);
+         }
+         public async Task Load(Settings settings) {
+             Dispose();
+             if (!File.Exists(settings.PythonPath) || !RuntimePaths.IsSpeechModel(settings.SpeechModelPath) || !RuntimePaths.IsEnglishModel(settings.EnglishModelPath))
+-                throw new InvalidOperationException("Speech files are missing. Re-extract the complete app, or run scripts/setup.ps1 in the source folder.");
++                throw new InvalidOperationException("Speech files are missing. Re-extract the complete app, or run scripts/setup-advance.py in the source folder.");
+             string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "speech_worker.py");
+             bool isolated = Directory.GetFiles(Path.GetDirectoryName(settings.PythonPath), "python*._pth").Length > 0;
+             var start = new ProcessStartInfo(settings.PythonPath,
+@@ -72,13 +72,19 @@
+             worker.Start(); worker.BeginErrorReadLine();
+             try {
+                 var data = await Read(TimeSpan.FromSeconds(240)).ConfigureAwait(false);
+-                Ready = data.ContainsKey("ready") && Convert.ToBoolean(data["ready"]) && Convert.ToString(data["provider"]) == "cuda";
+-                if (!Ready) throw new InvalidOperationException("The GPU speech worker did not become ready. Advance has no CPU inference fallback.");
++                Ready = data.ContainsKey("ready") && Convert.ToBoolean(data["ready"]) && Convert.ToString(data["provider"]) == "cpu";
++                if (!Ready) throw new InvalidOperationException("The CPU speech worker did not become ready. Check the complete Advance CPU folder.");
+                 LoadSeconds = Convert.ToDouble(data["load_seconds"]);
+-                GpuName = Convert.ToString(data["gpu"]);
++                DeviceName = Convert.ToString(data["device"]);
+             } catch { Dispose(); throw; }
+         }
+-        private SpeechResult Result(Dictionary<string, object> data) { return json.Deserialize<SpeechResult>(json.Serialize(data)); }
++        private SpeechResult Result(Dictionary<string, object> data) {
++            var result = json.Deserialize<SpeechResult>(json.Serialize(data));
++            result.text = NumberNormalizer.Normalize(result.text);
++            if (result.segments != null) foreach (var segment in result.segments)
++                segment.text = NumberNormalizer.Normalize(segment.text);
++            return result;
++        }
+         private static string ModeName(DictationMode mode) {
+             switch (mode) {
+                 case DictationMode.Thai: return "th";
+@@ -100,7 +106,7 @@
+                             try {
+                                 var response = await Send(new { op = "audio", pcm = Convert.ToBase64String(pcm) }).ConfigureAwait(false);
+                                 var handler = Partial;
+-                                if (handler != null) handler(Convert.ToString(response["partial"]));
++                                if (handler != null) handler(NumberNormalizer.Normalize(Convert.ToString(response["partial"])));
+                             } finally { Array.Clear(pcm, 0, pcm.Length); }
+                         }
+                         if (overflow) {
+diff --git a/windows/SpeechResult.cs b/windows/SpeechResult.cs
+--- a/windows/SpeechResult.cs
++++ b/windows/SpeechResult.cs
+@@ -19,10 +19,11 @@
+                 if (segment.language != "th" && segment.language != "en") throw new InvalidOperationException("Unsupported language in speech result.");
+                 // Bark has already cleaned English in the speech model. Translation is one pass
+                 // selected from the source language; output is never sent back for translation.
+-                result.Add(segment.language == "en" ? (englishTranslation != null ? await englishTranslation(segment.text) : segment.text) :
+-                    (thaiTranslation != null ? await thaiTranslation(segment.text) : segment.text));
++                string source = NumberNormalizer.Normalize(segment.text);
++                result.Add(segment.language == "en" ? (englishTranslation != null ? await englishTranslation(source) : source) :
++                    (thaiTranslation != null ? await thaiTranslation(source) : source));
+             }
+-            return String.Join(" ", result);
++            return NumberNormalizer.Normalize(String.Join(" ", result));
+         }
+     }
+ }
+diff --git a/windows/NumberNormalizer.cs b/windows/NumberNormalizer.cs
+new file mode 100644
+--- /dev/null
++++ b/windows/NumberNormalizer.cs
+@@ -0,0 +1,186 @@
++using System;
++using System.Collections.Generic;
++using System.Globalization;
++using System.Linq;
++using System.Text;
++using System.Text.RegularExpressions;
++
++namespace LocalThEn {
++    // Deterministic postprocessing: no extra model, and no change to the GPU branch.
++    internal static class NumberNormalizer {
++        private static readonly string[] EnglishDigits = { "zero","one","two","three","four","five","six","seven","eight","nine" };
++        private static readonly string[] EnglishTeens = { "ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen" };
++        private static readonly string[] EnglishTens = { "twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety" };
++        private static readonly Dictionary<string,long> EnglishScales = new Dictionary<string,long> { {"thousand",1000}, {"million",1000000}, {"billion",1000000000}, {"trillion",1000000000000} };
++        private static readonly Regex EnglishToken = new Regex(@"(?<![\p{L}\p{N}_])(?:" +
++            String.Join("|", EnglishDigits.Concat(EnglishTeens).Concat(EnglishTens).Concat(EnglishScales.Keys).Concat(new[]{"hundred","and","point","minus","negative"})) +
++            @")(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
++        private static readonly Regex EnglishGap = new Regex(@"^(?:[ \t]+|[ \t]*-[ \t]*)$");
++        private static readonly Regex NonNumberOne = new Regex(@"\b(?:one\s+of\b|one\s+another\b|one\s+and\s+only\b|the\s+one\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
++
++        private static int Unit(string word) { return Array.IndexOf(EnglishDigits, word); }
++        private static int Under100(string[] words, ref int i, int end) {
++            if (i >= end) return -1;
++            int v = Unit(words[i]);
++            if (v >= 0) { i++; return v; }
++            v = Array.IndexOf(EnglishTeens, words[i]);
++            if (v >= 0) { i++; return 10 + v; }
++            v = Array.IndexOf(EnglishTens, words[i]);
++            if (v < 0) return -1;
++            i++; int result = 20 + v * 10;
++            if (i < end && Unit(words[i]) > 0) result += Unit(words[i++]);
++            return result;
++        }
++        private static int Group(string[] words, ref int i, int end) {
++            if (i >= end) return -1;
++            int result = 0, unit = Unit(words[i]);
++            if (unit > 0 && i + 1 < end && words[i+1] == "hundred") {
++                result = unit * 100; i += 2;
++                if (i < end && words[i] == "and") {
++                    i++; int part = Under100(words, ref i, end);
++                    return part > 0 ? result + part : -1;
++                }
++                int rest = Under100(words, ref i, end);
++                return rest >= 0 ? result + rest : result;
++            }
++            return Under100(words, ref i, end);
++        }
++        private static string EnglishValue(string[] words, int start, int end) {
++            bool negative = words[start] == "minus" || words[start] == "negative";
++            int i = start + (negative ? 1 : 0);
++            if (i >= end) return null;
++            long total = 0, lastScale = long.MaxValue;
++            bool any = false;
++            while (i < end && words[i] != "point") {
++                if (any && words[i] == "and") i++;
++                int group = Group(words, ref i, end);
++                if (group < 0) return null;
++                any = true;
++                long scale;
++                if (i < end && EnglishScales.TryGetValue(words[i], out scale)) {
++                    if (group == 0 || scale >= lastScale) return null;
++                    total += group * scale; lastScale = scale; i++; continue;
++                }
++                total += group;
++                if (i < end && words[i] != "point") return null;
++                break;
++            }
++            if (!any) return null;
++            string value = total.ToString(CultureInfo.InvariantCulture);
++            if (i < end && words[i] == "point") {
++                i++; if (i == end) return null;
++                value += ".";
++                while (i < end) { int d = Unit(words[i++]); if (d < 0) return null; value += d.ToString(CultureInfo.InvariantCulture); }
++            }
++            return i == end ? (negative ? "-" : "") + value : null;
++        }
++        private static string English(string text) {
++            var matches = EnglishToken.Matches(text).Cast<Match>().ToArray();
++            var words = matches.Select(x => x.Value.ToLowerInvariant()).ToArray();
++            var protectedOne = NonNumberOne.Matches(text).Cast<Match>().ToArray();
++            var output = new StringBuilder(); int cursor = 0;
++            for (int i = 0; i < matches.Length;) {
++                int end = i + 1;
++                // Bound pathological sequences; ordinary large cardinal numbers fit comfortably.
++                while (end < matches.Length && end - i < 64 && EnglishGap.IsMatch(text.Substring(matches[end-1].Index + matches[end-1].Length, matches[end].Index - matches[end-1].Index - matches[end-1].Length))) end++;
++                string value = null; int used = end;
++                for (; used > i; used--) {
++                    value = EnglishValue(words, i, used);
++                    if (value != null) break;
++                }
++                if (value != null && used == i+1 && words[i] == "one" &&
++                    protectedOne.Any(m => m.Index <= matches[i].Index && m.Index + m.Length >= matches[i].Index + matches[i].Length)) value = null;
++                if (value == null) { i++; continue; }
++                int startOffset = matches[i].Index, endOffset = matches[used-1].Index + matches[used-1].Length;
++                output.Append(text, cursor, startOffset - cursor).Append(value);
++                cursor = endOffset; i = used;
++            }
++            output.Append(text, cursor, text.Length - cursor);
++            return output.ToString();
++        }
++
++        private static readonly string[] ThaiDigits = {"ศูนย์","หนึ่ง","สอง","สาม","สี่","ห้า","หก","เจ็ด","แปด","เก้า"};
++        private static readonly Dictionary<string,int> ThaiPlaces = new Dictionary<string,int> {{"สิบ",10},{"ร้อย",100},{"พัน",1000},{"หมื่น",10000},{"แสน",100000}};
++        private static readonly string ThaiToken = String.Join("|",ThaiDigits.Concat(ThaiPlaces.Keys).Concat(new[]{"เอ็ด","ยี่","ล้าน"}).OrderByDescending(w => w.Length));
++        private static readonly Regex ThaiNumber = new Regex(@"(?:ลบ[ \t]*)?(?:" + ThaiToken + @")(?:[ \t]*(?:" + ThaiToken + @"))*(?:[ \t]*จุด[ \t]*(?:" + String.Join("|",ThaiDigits) + @")(?:[ \t]*(?:" + String.Join("|",ThaiDigits) + @"))*)?");
++        private static readonly Regex ThaiTokens = new Regex(ThaiToken + "|จุด|ลบ");
++        private static readonly Regex ThaiProtected = new Regex("หนึ่งเดียว|สองแถว|สองจิตสองใจ|สามัญ|สามัคคี|สามี|สี่เหลี่ยม|หกคะเมน|เก้าอี้|พันธุ์|พันธ|พันกัน|ร้อยเรียง|ร้อยกรอง|ร้อยละ|แสนดี|ล้านนา|สิบตำรวจ|สิบเอก|ศูนย์กลาง|ศูนย์การ");
++        private static readonly Regex ThaiQuantity = new Regex(@"^[ \t]*(?:คน|ตัว|อัน|ครั้ง|วัน|เดือน|ปี|บาท|เปอร์เซ็นต์|มิลลิกรัม|กรัม|กิโล|เมตร|เซนติเมตร|โมง|นาที|วินาที|เม็ด|ขวด|หลอด|ยูนิต|หน่วย|เท่า|ข้อ|ราย|เล่ม|ชิ้น|ชุด|องศา|คะแนน|ลิตร|ซีซี)");
++        private static readonly Regex ThaiPrefix = new Regex(@"(?:จำนวน|ราคา|อายุ|น้ำหนัก|สูง|ครั้งที่|วันที่|ข้อที่|เบอร์|ขนาด|ประมาณ|อีก|มี|เป็น|เท่ากับ|ระดับ|ความดัน|อันดับ|เลข|ร้อยละ)[ \t]*$");
++        private static long? ThaiInteger(string[] words, int start, int end) {
++            if (start >= end) return null;
++            for (int i=end-1; i>=start; i--) if (words[i]=="ล้าน") {
++                long? left = i == start ? 1L : ThaiInteger(words,start,i), right = i+1 == end ? 0L : ThaiInteger(words,i+1,end);
++                if (!left.HasValue || !right.HasValue || right.Value >= 1000000 || left.Value > (long.MaxValue-right.Value)/1000000) return null;
++                return left.Value*1000000+right.Value;
++            }
++            long total=0; int last=1000000; string pending=null;
++            for (int i=start;i<end;i++) {
++                string w=words[i]; int place;
++                if (Array.IndexOf(ThaiDigits,w)>=0 || w=="เอ็ด" || w=="ยี่") {
++                    if (pending!=null) return null;
++                    pending=w;
++                } else if (ThaiPlaces.TryGetValue(w,out place)) {
++                    if (place>=last || pending=="เอ็ด" || pending=="ศูนย์" || (pending=="ยี่" && place!=10)) return null;
++                    if (pending==null && place!=10 && total!=0) return null;
++                    int digit=pending==null ? 1 : pending=="ยี่" ? 2 : Array.IndexOf(ThaiDigits,pending);
++                    total+=digit*place; pending=null; last=place;
++                } else return null;
++            }
++            if (pending=="ยี่" || (pending=="เอ็ด" && total==0)) return null;
++            return total+(pending==null ? 0 : pending=="เอ็ด" ? 1 : Array.IndexOf(ThaiDigits,pending));
++        }
++        private static string Thai(string text) {
++            var protectedWords = ThaiProtected.Matches(text).Cast<Match>().ToArray();
++            return ThaiNumber.Replace(text, m => {
++                int start=m.Index,end=m.Index+m.Length;
++                if (protectedWords.Any(p=>start<p.Index+p.Length && end>p.Index)) return m.Value;
++                string before=text.Substring(0,start),after=text.Substring(end);
++                if ((start>0 && Char.IsDigit(text[start-1])) || (end<text.Length && (Char.IsDigit(text[end]) || "ะัาำิีึืุู็่้๊๋์ํ".IndexOf(text[end])>=0))) return m.Value;
++                string[] tokens=ThaiTokens.Matches(m.Value).Cast<Match>().Select(t=>t.Value).ToArray();
++                if (tokens.Length>128) return m.Value;
++                if (tokens.Length==1 && !((start==0 || !Char.IsLetterOrDigit(text[start-1])) && (end==text.Length || !Char.IsLetterOrDigit(text[end]))) &&
++                    !ThaiQuantity.IsMatch(after) && !ThaiPrefix.IsMatch(before)) return m.Value;
++                bool negative=tokens[0]=="ลบ"; int first=negative?1:0, dot=Array.IndexOf(tokens,"จุด");
++                long? value=ThaiInteger(tokens,first,dot<0?tokens.Length:dot);
++                if (!value.HasValue) return m.Value;
++                string result=(negative?"-":"")+value.Value.ToString(CultureInfo.InvariantCulture);
++                if(dot>=0) {
++                    if(dot==tokens.Length-1) return m.Value;
++                    result+=".";
++                    for(int i=dot+1;i<tokens.Length;i++) {
++                        int digit=Array.IndexOf(ThaiDigits,tokens[i]); if(digit<0) return m.Value;
++                        result+=digit.ToString(CultureInfo.InvariantCulture);
++                    }
++                }
++                return result;
++            });
++        }
++        // Recognizers may already have digitized the whole part of a decimal.
++        private static readonly Regex EnglishMixedDecimal = new Regex(@"(?<![\p{L}\p{N}.])(?<whole>[0-9]+)[ \t]+point[ \t]+(?<fraction>(?:[0-9]+|" + String.Join("|",EnglishDigits) + @")(?:[ \t]+(?:[0-9]+|" + String.Join("|",EnglishDigits) + @"))*)(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
++        private static readonly Regex ThaiMixedDecimal = new Regex(@"(?<![0-9.])(?<whole>[0-9]+)[ \t]*จุด[ \t]*(?<fraction>(?:[0-9]+|" + String.Join("|",ThaiDigits) + @")(?:[ \t]*(?:[0-9]+|" + String.Join("|",ThaiDigits) + @"))*)");
++        private static readonly Regex ThaiFraction = new Regex("[0-9]+|" + String.Join("|",ThaiDigits.OrderByDescending(w=>w.Length)));
++        private static string MixedDecimal(Match m, bool thai) {
++            var fraction = new StringBuilder();
++            IEnumerable<string> words = thai ? ThaiFraction.Matches(m.Groups["fraction"].Value).Cast<Match>().Select(x=>x.Value) :
++                Regex.Split(m.Groups["fraction"].Value.ToLowerInvariant(), @"[ \t]+");
++            foreach (string word in words) {
++                if (word.All(c=>c>='0' && c<='9')) fraction.Append(word);
++                else {
++                    int n = Array.IndexOf(thai ? ThaiDigits : EnglishDigits, word);
++                    if(n<0) return m.Value;
++                    fraction.Append(n.ToString(CultureInfo.InvariantCulture));
++                }
++            }
++            return m.Groups["whole"].Value + "." + fraction.ToString();
++        }
++        internal static string Normalize(string text) {
++            if (String.IsNullOrEmpty(text)) return text;
++            // Run both for mixed-language dictation and turn Thai numeral glyphs into Arabic digits.
++            text=Regex.Replace(text, "[๐-๙]", m=>((char)('0'+m.Value[0]-'๐')).ToString());
++            text=EnglishMixedDecimal.Replace(text,m=>MixedDecimal(m,false));
++            text=ThaiMixedDecimal.Replace(text,m=>MixedDecimal(m,true));
++            return English(Thai(text));
++        }
++    }
++}
+diff --git a/windows/BilingualOutput.cs b/windows/BilingualOutput.cs
+new file mode 100644
+--- /dev/null
++++ b/windows/BilingualOutput.cs
+@@ -0,0 +1,41 @@
++using System;
++using System.Threading.Tasks;
++using System.Text.RegularExpressions;
++
++namespace LocalThEn {
++    // One recording owns both views. Only the original source can be translated.
++    internal sealed class BilingualOutput {
++        private string translation;
++        public string SourceLanguage { get; private set; }
++        public string SourceText { get; private set; }
++        public string SelectedLanguage { get; private set; }
++        public string SelectedText { get { return SelectedLanguage == SourceLanguage ? SourceText : translation; } }
++        public BilingualOutput(string language, string source) {
++            ValidateLanguage(language);
++            SourceLanguage = SelectedLanguage = language;
++            SourceText = NumberNormalizer.Normalize(source);
++            if (String.IsNullOrWhiteSpace(SourceText)) throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone.");
++        }
++        private static void ValidateLanguage(string language) {
++            if (language != "th" && language != "en") throw new ArgumentException("Unsupported output language.");
++        }
++        public bool HasLanguage(string language) {
++            ValidateLanguage(language);
++            return language == SourceLanguage || translation != null;
++        }
++        public async Task<string> SelectAsync(string language, Func<string, Task<string>> thaiToEnglish, Func<string, Task<string>> englishToThai) {
++            ValidateLanguage(language);
++            if (!HasLanguage(language)) {
++                // A number-only recording is already language-independent.
++                string text = Regex.IsMatch(SourceText, @"\p{L}")
++                    ? await (SourceLanguage == "th" ? thaiToEnglish : englishToThai)(SourceText)
++                    : SourceText;
++                text = NumberNormalizer.Normalize(text);
++                if (String.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("Translation returned no text. Your original transcription is kept.");
++                translation = text;
++            }
++            SelectedLanguage = language;
++            return SelectedText;
++        }
++    }
++}
+diff --git a/windows/LocalModel.cs b/windows/LocalModel.cs
+--- a/windows/LocalModel.cs
++++ b/windows/LocalModel.cs
+@@ -18,9 +18,9 @@
+         private readonly HttpClient client;
+         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 4000000 };
+         private Process ownedServer;
+-        private volatile bool gpuOffloadVerified;
++        private volatile bool serverVerified;
+         private string serverFailure = "";
+-        public bool GpuReady { get { return gpuOffloadVerified && ownedServer != null && !ownedServer.HasExited; } }
++        public bool CpuReady { get { return serverVerified && ownedServer != null && !ownedServer.HasExited; } }
+         public string LastResponseInfo { get; private set; }
+         private sealed class OutputLimitException : InvalidOperationException {
+             public OutputLimitException(string message) : base(message) { }
+@@ -193,7 +193,7 @@
+         public async Task Start(CancellationToken token) {
+             token.ThrowIfCancellationRequested();
+             if (!File.Exists(settings.ServerPath) || !File.Exists(settings.ModelPath))
+-                throw new InvalidOperationException("Bundled Chinda GPU files are missing. Extract the complete Advance ZIP and open LocalThEn.exe.");
++                throw new InvalidOperationException("Bundled Chinda CPU files are missing. Extract the complete Advance ZIP and open LocalThEn.exe.");
+             ModelWeights.Validate(settings.ModelPath);
+             if (ownedServer != null && !ownedServer.HasExited) { await Check(token); return; }
+             // Never reuse an occupied port silently; a different model could be there.
+@@ -204,17 +204,15 @@
+             } finally { listener.Stop(); }
+             var start = new ProcessStartInfo(settings.ServerPath,
+                 "-m " + Quote(settings.ModelPath) + " --host 127.0.0.1 --port " + serverPort + " --alias " + Settings.CleanupModelId +
+-                " -c 4096 -np 1 --device Vulkan0 -ngl 999 --fit off -t " + Settings.CpuThreads + " -tb " + Settings.CpuThreads + " --jinja --sleep-idle-seconds -1 --no-webui -lv 4");
++                " -c 4096 -np 1 -ngl 0 --fit off -t " + Settings.CpuThreads + " -tb " + Settings.CpuThreads + " --jinja --sleep-idle-seconds -1 --no-webui -lv 4");
+             start.UseShellExecute = false; start.CreateNoWindow = true;
+             start.RedirectStandardOutput = true; start.RedirectStandardError = true;
+             start.WorkingDirectory = Path.GetDirectoryName(settings.ServerPath);
+-            gpuOffloadVerified = false; serverFailure = "";
++            serverVerified = false; serverFailure = "";
+             ownedServer = new Process { StartInfo = start };
+             ownedServer.OutputDataReceived += delegate { };
+             ownedServer.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) {
+                 if (String.IsNullOrEmpty(args.Data)) return;
+-                var match = Regex.Match(args.Data, @"offloaded\s+(\d+)/(\d+)\s+layers to GPU", RegexOptions.IgnoreCase);
+-                if (match.Success) gpuOffloadVerified = Int32.Parse(match.Groups[1].Value) > 0 && match.Groups[1].Value == match.Groups[2].Value;
+                 if (args.Data.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) serverFailure = args.Data;
+             };
+             ownedServer.Start(); ownedServer.BeginOutputReadLine(); ownedServer.BeginErrorReadLine();
+@@ -223,13 +221,13 @@
+             try {
+                 for (int i = 0; i < 240; i++) {
+                     token.ThrowIfCancellationRequested();
+-                    if (ownedServer.HasExited) throw new InvalidOperationException("Chinda could not start on the GPU. " + serverFailure);
+-                    try { await Check(token).ConfigureAwait(false); if (gpuOffloadVerified) return; }
++                    if (ownedServer.HasExited) throw new InvalidOperationException("Chinda could not start on the CPU. " + serverFailure);
++                    try { await Check(token).ConfigureAwait(false); serverVerified = true; return; }
+                     catch (HttpRequestException) { }
+                     catch (InvalidOperationException) { }
+                     await Task.Delay(1000, token).ConfigureAwait(false);
+                 }
+-                throw new InvalidOperationException("Chinda did not load completely onto the GPU. Advance requires GPU inference; choose Retry setup.");
++                throw new InvalidOperationException("Chinda CPU server did not become ready; choose Retry setup.");
+             } catch { Stop(); throw; }
+         }
+         public static string Quote(string value) {
+@@ -238,7 +236,7 @@
+             return "\"" + value + "\"";
+         }
+         public void Stop() {
+-            gpuOffloadVerified = false;
++            serverVerified = false;
+             if (ownedServer != null) {
+                 try { if (!ownedServer.HasExited) { ownedServer.Kill(); ownedServer.WaitForExit(3000); } } catch (InvalidOperationException) { }
+                 ownedServer.Dispose(); ownedServer = null;
+diff --git a/windows/MainForm.cs b/windows/MainForm.cs
+--- a/windows/MainForm.cs
++++ b/windows/MainForm.cs
+@@ -52,12 +52,14 @@
+         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+         private bool cleanupReady;
+         private bool translateRecording;
++        private bool switchingLanguage;
++        private BilingualOutput latestOutput;
+         private DictationMode recordingMode;
+         private readonly AudioRecorder recorder = new AudioRecorder();
+         private readonly KeyboardMonitor keyboard = new KeyboardMonitor();
+         private readonly Label headline, hint, status, error, detail, outputLabel, emptyState, modelStatus;
+         private readonly TextBox output;
+-        private readonly Button activate, retrySetup, settingsButton, clearButton, copyButton, toolsButton;
++        private readonly Button activate, retrySetup, settingsButton, clearButton, copyButton, toolsButton, thaiButton, englishButton;
+         private readonly ToolStripMenuItem toggleMenu, testTypingMenu, testSpeechMenu, reloadMenu;
+         private readonly MicButton mic;
+         private readonly NotifyIcon tray;
+@@ -97,7 +99,7 @@
+             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 94));
+             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
+             header.Controls.Add(new Label { Name = "appVersion", Text = "Advance " + AppVersion.Display, Font = new Font("Segoe UI", 23, FontStyle.Bold), AutoSize = true }, 0, 0);
+-            header.Controls.Add(new Label { Name = "gpuMode", Text = "●  GPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
++            header.Controls.Add(new Label { Name = "cpuMode", Text = "●  CPU · Offline", ForeColor = Theme.Muted, AutoSize = true, Anchor = AnchorStyles.Right }, 1, 0);
+             settingsButton = Theme.Button("Settings"); settingsButton.MinimumSize = new Size(85, 34); settingsButton.Click += OpenSettings;
+             header.Controls.Add(settingsButton, 2, 0);
+             activate = Theme.Button("●  On"); activate.Name = "dictationToggle"; activate.Click += delegate { SetEnabled(!enabled); };
+@@ -112,15 +114,22 @@
+             status = new Label { Name = "status", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9) };
+             controlText.Controls.AddRange(new Control[] { headline, hint, status }); control.Controls.Add(controlText, 1, 0);
+             layout.Controls.Add(control, 0, 1); layout.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Theme.Line }, 0, 2);
+-            var tools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(0, 8, 0, 0) };
++            var tools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Padding = new Padding(0, 8, 0, 0) };
+             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
++            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
+             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
+             outputLabel = new Label { Text = "CLEANED TEXT", AutoSize = true, ForeColor = Theme.Muted, Font = new Font("Segoe UI", 9, FontStyle.Bold), Anchor = AnchorStyles.Left };
+             tools.Controls.Add(outputLabel, 0, 0);
++            thaiButton = Theme.Button("Thai"); thaiButton.Name = "outputThai"; thaiButton.MinimumSize = new Size(78, 34);
++            englishButton = Theme.Button("English"); englishButton.Name = "outputEnglish"; englishButton.MinimumSize = new Size(78, 34);
++            thaiButton.AccessibleName = "Show Thai output"; englishButton.AccessibleName = "Show English output";
++            thaiButton.Click += async delegate { await SwitchOutputLanguage("th"); };
++            englishButton.Click += async delegate { await SwitchOutputLanguage("en"); };
++            tools.Controls.Add(thaiButton, 1, 0); tools.Controls.Add(englishButton, 2, 0);
+             clearButton = Theme.Button("Clear"); clearButton.Click += delegate {
+-                if (!busy && !recorder.Recording) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; destination = null; error.Text = ""; }
+-            }; tools.Controls.Add(clearButton, 1, 0);
+-            copyButton = Theme.Button("Copy text"); copyButton.Click += delegate { CopyText(); }; tools.Controls.Add(copyButton, 2, 0); layout.Controls.Add(tools, 0, 3);
++                if (!busy && !recorder.Recording) { latestOutput = null; output.Clear(); outputLabel.Text = "CLEANED TEXT"; destination = null; error.Text = ""; }
++            }; tools.Controls.Add(clearButton, 3, 0);
++            copyButton = Theme.Button("Copy text"); copyButton.Click += delegate { CopyText(); }; tools.Controls.Add(copyButton, 4, 0); layout.Controls.Add(tools, 0, 3);
+             var workspace = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(24), Margin = new Padding(0, 0, 0, 12) };
+             output = new TextBox { Name = "output", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                 BorderStyle = BorderStyle.None, BackColor = Color.White, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 19) };
+@@ -173,7 +182,7 @@
+             try {
+                 cleanupReady = false;
+                 await Task.WhenAll(speech.Load(settings), cleanup.EnsureReady(lifetime.Token));
+-                cleanupReady = cleanup.GpuReady;
++                cleanupReady = cleanup.CpuReady;
+             }
+             catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+             finally { loading = false; if (!exiting) { if (keyboardError != null) error.Text = keyboardError; RefreshState(); } }
+@@ -193,7 +202,7 @@
+                 translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
+                 speech.BeginCapture(mode); recorder.Start(settings.Microphone);
+                 fromShortcut = shortcut; recordStart = DateTime.UtcNow;
+-                output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionReason; RefreshState();
++                latestOutput = null; output.Clear(); outputLabel.Text = "LIVE PREVIEW"; detail.Text = ""; error.Text = insertionReason; RefreshState();
+                 if (destinationCapture != null) ObserveDestination(destinationCapture, destinationGeneration);
+             } catch (Exception ex) {
+                 destination = null; destinationCapture = null; destinationGeneration++; busy = true; error.Text = ex.Message; RefreshState();
+@@ -208,17 +217,17 @@
+             try {
+                 SpeechResult result = await speech.FinishCapture();
+                 if (exiting) return;
+-                output.Text = result.text;
+-                outputLabel.Text = "SOURCE TRANSCRIPT";
++                latestOutput = new BilingualOutput(result.language, await result.Complete());
++                ShowSelectedOutput();
+                 bool translating = translateRecording;
+-                string text;
+-                try { text = await result.Complete(
+-                    translating && recordingMode == DictationMode.Thai ? (Func<string, Task<string>>)(s => cleanup.TranslateThaiToEnglish(s, lifetime.Token)) : null,
+-                    translating && recordingMode == DictationMode.English ? (Func<string, Task<string>>)(s => cleanup.TranslateEnglishToThai(s, lifetime.Token)) : null); }
+-                catch { cleanupReady = cleanup.GpuReady; throw; }
++                string text = latestOutput.SourceText;
++                if (translating) {
++                    string targetLanguage = latestOutput.SourceLanguage == "th" ? "en" : "th";
++                    try { text = await SelectOutputLanguage(targetLanguage); }
++                    catch { cleanupReady = cleanup.CpuReady; throw; }
++                }
+                 if (exiting) return;
+-                if (String.IsNullOrWhiteSpace(text)) { output.Clear(); outputLabel.Text = "CLEANED TEXT"; throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone."); }
+-                output.Text = text; outputLabel.Text = translating ? (recordingMode == DictationMode.Thai ? "ENGLISH TRANSLATION" : "THAI TRANSLATION") : "CLEANED TEXT";
++                ShowSelectedOutput();
+                 if (destinationCapture != null) {
+                     try { TextDestination captured = await destinationCapture; if (!destinationCancelled) destination = captured; }
+                     catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
+@@ -226,7 +235,7 @@
+                 bool copied = settings.AutoCopy && CopyText();
+                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
+                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
+-                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  GPU";
++                detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  CPU";
+                 if (destination != null) {
+                     TextDestination target = destination; destination = null; destinationCapture = null;
+                     try {
+@@ -242,9 +251,40 @@
+                     error.Text = insertionReason + (copied ? " Text is copied." : " Use Copy text to copy the result.");
+                 }
+             } catch (Exception ex) {
+-                if (!exiting) { error.Text = ex.Message; if (output.TextLength > 0) outputLabel.Text = "SOURCE TRANSCRIPT · Copy or record again"; }
++                if (!exiting) { error.Text = ex.Message; if (latestOutput != null) ShowSelectedOutput(); else { output.Clear(); outputLabel.Text = "CLEANED TEXT"; } }
+             } finally {
+                 destination = null; destinationCapture = null; destinationGeneration++; busy = false;
++                if (!exiting) RefreshState();
++            }
++        }
++        private Task<string> SelectOutputLanguage(string language) {
++            return latestOutput.SelectAsync(language,
++                s => cleanup.TranslateThaiToEnglish(s, lifetime.Token),
++                s => cleanup.TranslateEnglishToThai(s, lifetime.Token));
++        }
++        private string SelectedOutputLabel() {
++            if (latestOutput == null) return "CLEANED TEXT";
++            return (latestOutput.SelectedLanguage == "th" ? "THAI" : "ENGLISH") +
++                (latestOutput.SelectedLanguage == latestOutput.SourceLanguage ? " TRANSCRIPTION" : " TRANSLATION");
++        }
++        private void ShowSelectedOutput() {
++            outputLabel.Text = SelectedOutputLabel();
++            output.Text = latestOutput.SelectedText;
++            RefreshState();
++        }
++        private async Task SwitchOutputLanguage(string language) {
++            if (latestOutput == null || busy || recorder.Recording || loading || testing || exiting || settingsOpen) return;
++            if (latestOutput.SelectedLanguage == language) return;
++            if (!latestOutput.HasLanguage(language) && !cleanupReady) { error.Text = "Reload models to translate. Your original output is kept."; return; }
++            busy = switchingLanguage = true; error.Text = ""; RefreshState();
++            try {
++                await SelectOutputLanguage(language);
++                if (!exiting) ShowSelectedOutput();
++            } catch (Exception ex) {
++                cleanupReady = cleanup.CpuReady;
++                if (!exiting) error.Text = ex.Message;
++            } finally {
++                busy = switchingLanguage = false;
+                 if (!exiting) RefreshState();
+             }
+         }
+@@ -273,7 +313,7 @@
+         }
+         private bool CopyText() {
+             if (output.TextLength == 0) return false;
+-            try { Clipboard.SetText(output.Text); outputLabel.Text = outputLabel.Text.StartsWith("SOURCE") ? "SOURCE TRANSCRIPT  ·  COPIED" : outputLabel.Text.Contains("TRANSLATION") ? (outputLabel.Text.StartsWith("THAI") ? "THAI TRANSLATION  ·  COPIED" : "ENGLISH TRANSLATION  ·  COPIED") : "CLEANED TEXT  ·  COPIED"; return true; }
++            try { Clipboard.SetText(output.Text); outputLabel.Text = SelectedOutputLabel() + "  |  COPIED"; return true; }
+             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
+         }
+         private void OpenSettings(object sender, EventArgs args) {
+@@ -286,11 +326,11 @@
+         }
+         private async void TestSpeech(object sender, EventArgs args) {
+             if (busy || recorder.Recording || testing || !speech.Ready) return;
+-            testing = true; error.Text = "Testing GPU speech recognition with a fixed silence fixture…"; RefreshState();
++            testing = true; error.Text = "Testing CPU speech recognition with a fixed silence fixture…"; RefreshState();
+             try {
+                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
+                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
+-                if (!exiting) error.Text = "Speech worker passed: Typhoon and Bark ready on GPU; silence rejected.";
++                if (!exiting) error.Text = "Speech worker passed: Typhoon and Bark ready on CPU; silence rejected.";
+             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
+             finally { testing = false; if (!exiting) RefreshState(); }
+         }
+@@ -311,7 +351,7 @@
+         private void Tick(object sender, EventArgs args) {
+             if (recorder.Recording) {
+                 mic.Level = recorder.Level; mic.Invalidate(); TimeSpan elapsed = DateTime.UtcNow - recordStart;
+-                status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  GPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
++                status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  CPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
+                 if (elapsed.TotalSeconds >= 120) FinishRecording();
+             }
+             if (destinationCapture != null && !destinationCancelled && Native.GetForegroundWindow() != destinationWindow) CancelDestination();
+@@ -321,9 +361,9 @@
+         private void RefreshState() {
+             if (exiting || IsDisposed) return;
+             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
+-            headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your words…" : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
+-            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (translateRecording ? (recordingMode == DictationMode.Thai ? "Translating Thai to English on your GPU." : "Translating English to Thai on your GPU.") : "Recognizing and cleaning your words on your GPU.") : loading ? "Loading Typhoon, Bark Clean and ChindaMT onto your GPU." : !ready ? "Advance requires a compatible NVIDIA GPU and the complete extracted folder." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + (settings.AutoTranslateEnglishToThai ? ": English → Thai" : ": English") + "\nRelease to insert. Change shortcuts in Settings.";
+-            if (!recording) status.Text = loading ? "Loading all three models on GPU…" : busy ? "Finalizing transcript…" : !ready ? "GPU setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
++            headline.Text = recording ? "Listening · " + recordingMode : busy ? (switchingLanguage ? "Switching output language." : "Finishing your words.") : loading ? "Getting ready…" : !ready ? "Let's finish setup" : enabled ? "Speak Thai or English" : "Local TH-EN is paused";
++            hint.Text = recording ? "Release your shortcut key, or click stop, when finished." : busy ? (switchingLanguage ? "Translating the original transcription on your CPU." : translateRecording ? (recordingMode == DictationMode.Thai ? "Translating Thai to English on your CPU." : "Translating English to Thai on your CPU.") : "Recognizing and cleaning your words on your CPU.") : loading ? "Loading Typhoon, Bark Clean and ChindaMT onto your CPU." : !ready ? "Advance CPU requires the complete extracted folder." : !enabled ? "Resume to use your shortcuts, or click the microphone for a preview." : "Hold " + Hotkeys.Name(settings.ThaiHotkey) + (settings.AutoTranslateThaiToEnglish ? ": Thai → English · " : ": Thai · ") + Hotkeys.Name(settings.EnglishHotkey) + (settings.AutoTranslateEnglishToThai ? ": English → Thai" : ": English") + "\nRelease to insert. Change shortcuts in Settings.";
++            if (!recording) status.Text = loading ? "Loading all three models on CPU…" : busy ? (switchingLanguage ? "Preparing selected language." : "Finalizing transcript.") : !ready ? "CPU setup needs attention" : enabled ? "●  Ready when you are  ·  ไทย + English" : "Shortcuts paused  ·  Models stay ready";
+             status.ForeColor = ready && enabled && !busy ? Theme.Ready : Theme.Muted;
+             keyboard.Enabled = enabled && ready && !settingsOpen && !testing && keyboardError == null;
+             mic.Enabled = recording || (!busy && ready && !testing); mic.Recording = recording; mic.Invalidate();
+@@ -332,8 +372,13 @@
+             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
+             settingsButton.Enabled = !busy && !recording && !loading && !testing;
+             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
+-            modelStatus.Text = loading ? "Typhoon + Bark Clean + ChindaMT · Loading…" : ready ? "Typhoon + Bark Clean + ChindaMT 0.8B · " + speech.GpuName + " · GPU" : "GPU models need setup";
++            modelStatus.Text = loading ? "Typhoon + Bark Clean + ChindaMT · Loading…" : ready ? "Typhoon + Bark Clean + ChindaMT 0.8B · " + speech.DeviceName + " · CPU" : "CPU models need setup";
+             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
++            bool canSwitch = latestOutput != null && !busy && !recording && !loading && !testing && !settingsOpen;
++            thaiButton.Enabled = canSwitch && (latestOutput.HasLanguage("th") || cleanupReady);
++            englishButton.Enabled = canSwitch && (latestOutput.HasLanguage("en") || cleanupReady);
++            SetLanguageButton(thaiButton, latestOutput != null && latestOutput.SelectedLanguage == "th");
++            SetLanguageButton(englishButton, latestOutput != null && latestOutput.SelectedLanguage == "en");
+             copyButton.Enabled = output.TextLength > 0 && !recording && !busy;
+             clearButton.Enabled = output.TextLength > 0 && !recording && !busy;
+             emptyState.Visible = output.TextLength == 0; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;
+@@ -345,6 +390,11 @@
+             tray.Text = recording ? "Local TH-EN · Listening" : loading ? "Local TH-EN · Loading" : indicating ? "Local TH-EN · Text ready" : busy && !textReady ? "Local TH-EN · Processing" : !ready ? "Local TH-EN · Setup needed" : "Local TH-EN · " + (enabled ? "Ready" : "Paused");
+             if (!busy && !recording && !detail.Text.StartsWith("Finished")) detail.Text = "On this PC  ·  Audio stays in memory  ·  Close to keep Local TH-EN in the tray";
+         }
++        private static void SetLanguageButton(Button button, bool selected) {
++            button.BackColor = selected ? Theme.ReadySurface : Color.White;
++            button.ForeColor = selected ? Theme.Ready : Theme.Ink;
++            button.FlatAppearance.BorderColor = selected ? Theme.Ready : Theme.Line;
++        }
+         private void Restore() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+         private void HandleClosing(object sender, FormClosingEventArgs args) {
+             if (!exiting && args.CloseReason == CloseReason.UserClosing) {
+diff --git a/windows/SettingsForm.cs b/windows/SettingsForm.cs
+--- a/windows/SettingsForm.cs
++++ b/windows/SettingsForm.cs
+@@ -47,7 +47,7 @@
+             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
+             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
+             table.Controls.Add(insert); table.Controls.Add(copy);
+-            table.Controls.Add(new Label { Text = "GPU inference only · All three models stay loaded.\nThai: Typhoon normalization · English: Bark Clean\nTranslation: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
++            table.Controls.Add(new Label { Text = "CPU inference only · All three models stay loaded.\nThai: Typhoon normalization · English: Bark Clean\nTranslation: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
+             var save = Theme.Button("Save settings");
+             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(28, 8, 28, 8), BackColor = Theme.Paper };
+             buttons.Controls.Add(save); Controls.Add(buttons); table.BringToFront(); AcceptButton = save;
+diff --git a/windows/START-HERE.txt b/windows/START-HERE.txt
+--- a/windows/START-HERE.txt
++++ b/windows/START-HERE.txt
+@@ -1,10 +1,10 @@
+-LOCAL TH-EN ADVANCE v2.0.0 — WINDOWS GPU DICTATION
++LOCAL TH-EN ADVANCE CPU v2.1.0 — WINDOWS CPU DICTATION
+ 
+ Extract the COMPLETE ZIP, then open LocalThEn.exe.
+-Wait for all three GPU models to become ready. First startup may take longer.
++Wait for all three CPU models to become ready. First startup may take longer.
+ Keep the whole folder together. No separate Python/model installation is needed.
+-An NVIDIA CUDA GPU with a compatible driver is required; CPU model fallback is disabled.
+-This build was verified on an RTX 5070 Ti with 16 GB VRAM.
++No dedicated GPU is required. Windows x64 with AVX2 is recommended.
++Target: modern Core i5, 16 GB RAM.
+ 
+ DEFAULT HOLD-TO-SPEAK KEYS
+ Right Alt  — Thai: Typhoon recognition and existing Thai normalization
+@@ -21,8 +21,8 @@
+ Failed or incomplete translations retain source text for manual copying, without
+ copying or inserting a failed translation automatically.
+ 
+-All three models stay loaded on GPU while paused or in the tray.
+-Typhoon and Bark use CUDA. Chinda is fully offloaded through Vulkan.
++All three models stay loaded on CPU while paused or in the tray.
++Typhoon uses INT8; Bark uses dynamic INT8 linear layers where supported; Chinda uses CPU.
+ The CPU still handles the window, audio input, feature extraction and shape bookkeeping.
+ Thai grammar rewriting is not added; Thai behaves like the current Local TH-EN app.
+ 
+@@ -33,8 +33,8 @@
+ 
+ Windows 10/11 x64 and .NET Framework 4.8 are required.
+ The app works offline after provisioning. Audio stays in memory; no recordings
+-or transcript history are saved. Preferences: %LOCALAPPDATA%/LocalThEnAdvance.
++or transcript history are saved. Preferences: %LOCALAPPDATA%/LocalThEnAdvanceCpu.
+ The window and title show the version. Third-party licenses/notices are included.
+ Bark is CC BY-NC 4.0; this package is intended for personal non-commercial use.
+ 
+-Project: https://github.com/amornj/local-th-en/tree/advance
++Project: https://github.com/amornj/local-th-en/tree/advanceCPU2.1
+diff --git a/windows/THIRD-PARTY-NOTICES.md b/windows/THIRD-PARTY-NOTICES.md
+--- a/windows/THIRD-PARTY-NOTICES.md
++++ b/windows/THIRD-PARTY-NOTICES.md
+@@ -1,4 +1,4 @@
+-# Third-party notices — Local TH-EN Advance
++# Third-party notices — Local TH-EN Advance CPU
+ 
+ The Windows application uses Windows/.NET Framework APIs for its window, audio input, keyboard shortcuts and Unicode insertion.
+ 
+@@ -7,10 +7,10 @@
+ Thai adaptation: Typhoon / SCB DataX / SCB 10X. Base: NVIDIA Nemotron 3.5 ASR Streaming 0.6B. License: OpenMDW-1.1.
+ 
+ - Original model: https://huggingface.co/typhoon-ai/typhoon-asr-streaming-nemotron-0.6b
+-- FP32 ONNX conversion: https://huggingface.co/wannaphong/typhoon-asr-streaming-nemotron-0.6b-fp32-onnx
++- INT8 ONNX conversion: https://huggingface.co/ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8
+ - Reference streaming engine: https://github.com/codavidgarcia/nemotron-3.5-asr-streaming-onnx, commit fe19096c852a957af1362c8facb2957b8f606c57, Apache-2.0.
+ 
+-Advance adapts the reference engine for Typhoon's dynamic encoder, required th-TH prompt and CUDA execution. CPU work includes audio features and shape/index bookkeeping. Neural-kernel GPU placement is verified with ONNX Runtime profiling. The original model license and NVIDIA notices accompany the package.
++Advance CPU reuses the main branch sherpa-onnx INT8 model and required th-TH prompt. The original model license and NVIDIA notices accompany the package.
+ 
+ ## Bark English recognition and cleanup
+ 
+@@ -26,10 +26,10 @@
+ 
+ - https://huggingface.co/iapp/ChindaMT-0.8B
+ - https://huggingface.co/mradermacher/ChindaMT-0.8B-GGUF
+-- llama.cpp b12948 Vulkan runtime: MIT, https://github.com/ggml-org/llama.cpp
++- llama.cpp CPU runtime (pinned in assets-advance.json): MIT, https://github.com/ggml-org/llama.cpp
+ 
+ ## Private runtime
+ 
+-CPython (Python Software Foundation), PyTorch and its CUDA/cuDNN runtime components, Transformers, ONNX Runtime GPU, NumPy, constriction, librosa, soundfile and soxr retain their original licenses and redistribution notices in their package/dist-info directories. runtime/python/PACKAGES.json records the exact shipped versions. runtime/python/LICENSE.txt contains CPython's license. Microsoft Visual C++ runtime DLLs are distributed app-locally under Microsoft's redistribution terms.
++CPython (Python Software Foundation), CPU PyTorch, Transformers, sherpa-onnx and ONNX Runtime CPU, NumPy, constriction, librosa, soundfile and soxr retain their original licenses and redistribution notices in their package/dist-info directories. runtime/python/PACKAGES.json records the exact shipped versions. runtime/python/LICENSE.txt contains CPython's license. Microsoft Visual C++ runtime DLLs are distributed app-locally under Microsoft's redistribution terms.
+ 
+ windows/assets-advance.json pins model sources, revisions and checksums. Package licenses accompany the download. No Whisper or Qwen2.5 model is included in this build. Typhoon, NVIDIA, Bark, Underdog, Chinda, Qwen and Wispr names remain their respective owners' trademarks; this is an independent application.
+diff --git a/windows/speech_worker.py b/windows/speech_worker.py
+--- a/windows/speech_worker.py
++++ b/windows/speech_worker.py
+@@ -1,4 +1,4 @@
+-"""Resident Typhoon + Bark Clean GPU speech worker. Audio stays in memory."""
++"""Resident Typhoon + Bark Clean CPU speech worker. Audio stays in memory."""
+ import argparse
+ import base64
+ import contextlib
+@@ -12,7 +12,7 @@
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+ from typhoon import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
+ 
+-CPU_THREADS = 2
++CPU_THREADS = max(1, min(4, os.cpu_count() or 1))
+ 
+ def emit(value):
+     print(json.dumps(value, ensure_ascii=True), flush=True)
+@@ -21,17 +21,12 @@
+ class Engine:
+     def __init__(self, thai_directory, english_directory):
+         import numpy as np
+-        import torch
+-        if not torch.cuda.is_available():
+-            raise RuntimeError("Advance requires an NVIDIA GPU with a compatible driver. CPU inference is disabled.")
+-        import onnxruntime as ort
+-        ort.preload_dlls(directory=str(Path(torch.__file__).parent / "lib"))
+-        from bark_gpu import Engine as BarkEngine
++        from bark_cpu import Engine as BarkEngine
+         verify_model(thai_directory)
+         self.np = np
+-        self.gpu = torch.cuda.get_device_name(0)
++        self.device = "CPU"
+         self.thai = ThaiEngine(thai_directory, CPU_THREADS)
+-        self.bark = BarkEngine(english_directory)
++        self.bark = BarkEngine(english_directory, CPU_THREADS)
+         self.mode = None
+         self.frames = []
+         self.samples = 0
+@@ -104,13 +99,13 @@
+     try:
+         with contextlib.redirect_stdout(sys.stderr):
+             engine = Engine(args.model, args.english_model)
+-        emit({"ready": True, "provider": "cuda", "gpu": engine.gpu, "languages": ["th", "en"],
+-              "threads": CPU_THREADS,
++        emit({"ready": True, "provider": "cpu", "device": engine.device, "languages": ["th", "en"],
++              "threads": CPU_THREADS, "bark_precision": engine.bark.precision,
+               "load_seconds": round(time.perf_counter() - started, 3)})
+     except Exception:
+         if args.diagnostics:
+             traceback.print_exc(file=sys.stderr)
+-        emit({"error": "Cannot load Typhoon and Bark on GPU. Check the NVIDIA driver and the complete Advance folder. CPU inference is disabled."})
++        emit({"error": "Cannot load Typhoon and Bark on CPU. Check the complete Advance CPU folder."})
+         return 1
+     for line in sys.stdin:
+         try:
+diff --git a/windows/typhoon.py b/windows/typhoon.py
+--- a/windows/typhoon.py
++++ b/windows/typhoon.py
+@@ -1,4 +1,4 @@
+-"""Thai CUDA streaming recognizer with the existing Local Thai normalization."""
++"""Thai streaming recognizer and normalization, adapted from Local Thai."""
+ import base64
+ import hashlib
+ import json
+@@ -18,9 +18,10 @@
+ 
+ 
+ def verify_model(directory):
+-    lock = json.loads(Path(__file__).with_name("assets-advance.json").read_text(encoding="utf-8"))["typhoon"]
+-    for name, record in lock["files"].items():
++    lock = json.loads(Path(__file__).with_name("assets.json").read_text(encoding="utf-8"))
++    for name in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"):
+         path = directory / name
++        record = lock["files"][name]
+         if path.stat().st_size != record["bytes"]:
+             raise ValueError("Model size mismatch")
+         with path.open("rb") as stream:
+@@ -31,9 +32,17 @@
+ class Engine:
+     def __init__(self, directory, threads):
+         import numpy as np
+-        from nemotron_gpu import NemotronOnnxStreaming
++        import sherpa_onnx
+         self.np = np
+-        self.recognizer = NemotronOnnxStreaming(directory, language="th-TH", chunk_ms=560, num_threads=threads)
++        self.recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
++            tokens=str(directory / "tokens.txt"),
++            encoder=str(directory / "encoder.int8.onnx"),
++            decoder=str(directory / "decoder.int8.onnx"),
++            joiner=str(directory / "joiner.int8.onnx"),
++            provider="cpu", num_threads=threads, sample_rate=RATE, feature_dim=128,
++            decoding_method="greedy_search", enable_endpoint_detection=False,
++            blank_penalty=0.0,
++        )
+         self.stream = None
+         self.samples = 0
+         self.voice = False
+@@ -41,8 +50,9 @@
+     def start(self):
+         if self.stream is not None:
+             raise ValueError("A recording is already active")
+-        self.recognizer.reset()
+-        self.stream = True
++        self.stream = self.recognizer.create_stream()
++        # Required for this Thai-adapted multilingual Nemotron. Auto is untrained.
++        self.stream.set_option("language", "th-TH")
+         self.samples = 0
+         self.voice = False
+ 
+@@ -56,8 +66,13 @@
+         self.samples += len(audio)
+         if len(audio):
+             self.voice |= float(self.np.sqrt(self.np.mean(audio * audio))) >= 0.003
+-            self.recognizer.accept_waveform(audio)
+-        return normalize(self.recognizer.get_partial()) if self.voice else ""
++            self.stream.accept_waveform(RATE, audio)
++            self.decode()
++        return normalize(self.recognizer.get_result(self.stream)) if self.voice else ""
++
++    def decode(self):
++        while self.recognizer.is_ready(self.stream):
++            self.recognizer.decode_stream(self.stream)
+ 
+     def finish(self):
+         if self.stream is None:
+@@ -65,6 +80,10 @@
+         try:
+             if not self.voice or self.samples < 3200:
+                 return ""
+-            return normalize(self.recognizer.finish())
++            # Flush the final 560 ms encoder chunk, including the last spoken word.
++            self.stream.accept_waveform(RATE, self.np.zeros(RATE, dtype=self.np.float32))
++            self.stream.input_finished()
++            self.decode()
++            return normalize(self.recognizer.get_result(self.stream))
+         finally:
+             self.stream = None
+diff --git a/windows/bark_cpu.py b/windows/bark_cpu.py
+new file mode 100644
+--- /dev/null
++++ b/windows/bark_cpu.py
+@@ -0,0 +1,72 @@
++"""Bark Clean English ASR + cleanup, offline and resident on CPU."""
++import gc
++import hashlib
++import json
++from pathlib import Path
++
++
++class Engine:
++    def __init__(self, directory, threads=4, int8=True):
++        import numpy as np
++        import torch
++        from transformers import AutoProcessor, GenerationConfig, ParakeetForTDT, ParakeetTDTConfig
++        from bark_runtime import load_state_dict
++        directory = Path(directory)
++        torch.set_num_threads(threads)
++        torch.set_num_interop_threads(1)
++        lock = json.loads(Path(__file__).with_name("assets-advance.json").read_text(encoding="utf-8"))
++        for name, record in lock["bark"]["files"].items():
++            # The original helper is bundled for attribution; runtime code is the reviewed local adapter.
++            path = directory / name
++            if path.stat().st_size != record["bytes"]:
++                raise RuntimeError("Bark asset size mismatch: " + name)
++            with path.open("rb") as stream:
++                if hashlib.file_digest(stream, "sha256").hexdigest() != record["sha256"]:
++                    raise RuntimeError("Bark asset checksum mismatch: " + name)
++        self.np, self.torch = np, torch
++        state, config = load_state_dict(directory / "model.bark")
++        self.model = ParakeetForTDT(ParakeetTDTConfig.from_dict(config))
++        missing, unexpected = self.model.load_state_dict({k: value.float() for k, value in state.items()}, strict=False)
++        if unexpected or any("num_batches_tracked" not in key for key in missing):
++            raise RuntimeError("Bark weights do not match the bundled model architecture.")
++        del state
++        self.model.generation_config = GenerationConfig.from_pretrained(directory / "processor", local_files_only=True)
++        self.model = self.model.eval().to(device="cpu", dtype=torch.float32)
++        self.precision = "fp32"
++        if int8 and any(x in torch.backends.quantized.supported_engines for x in ("onednn", "fbgemm")):
++            if "onednn" in torch.backends.quantized.supported_engines:
++                torch.backends.quantized.engine = "onednn"
++            elif "fbgemm" in torch.backends.quantized.supported_engines:
++                torch.backends.quantized.engine = "fbgemm"
++            self.model = torch.ao.quantization.quantize_dynamic(
++                self.model, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
++            self.precision = "int8-linear"
++        if any(parameter.device.type != "cpu" for parameter in self.model.parameters()):
++            raise RuntimeError("Bark was not completely loaded onto CPU.")
++        self.processor = AutoProcessor.from_pretrained(directory / "processor", local_files_only=True)
++        gc.collect()
++
++    def transcribe(self, audio):
++        # Keep a bounded encoder working set for the two-minute recording limit.
++        # Cut long dictation at nearby quiet frames rather than splitting words.
++        output = []
++        start = 0
++        while start < len(audio):
++            end = min(len(audio), start + 30 * 16000)
++            if end < len(audio):
++                candidates = range(max(start + 20 * 16000, end - 5 * 16000), end, 1600)
++                end = min(candidates, key=lambda p: float(self.np.mean(audio[p:p + 1600] ** 2)))
++            wave = audio[start:end]
++            start = end
++            if len(wave) < 3200 or float(self.np.sqrt(self.np.mean(wave ** 2))) < .003:
++                continue
++            inputs = self.processor([wave], sampling_rate=16000, return_tensors="pt", padding=True)
++            inputs = {key: value.to(device="cpu", dtype=self.torch.float32) if value.dtype.is_floating_point else value.to("cpu") for key, value in inputs.items()}
++            with self.torch.inference_mode():
++                result = self.model.generate(**inputs, disable_compile=True)
++            text = self.processor.batch_decode(result.sequences, skip_special_tokens=True)[0].strip()
++            if "<|" in text or "<think>" in text:
++                raise RuntimeError("Bark returned unexpected control tokens.")
++            if text:
++                output.append(text)
++        return " ".join(output)
+diff --git a/windows/assets-advance.json b/windows/assets-advance.json
+--- a/windows/assets-advance.json
++++ b/windows/assets-advance.json
+@@ -73,44 +73,49 @@
+     }
+   },
+   "typhoon": {
+-    "repo": "wannaphong/typhoon-asr-streaming-nemotron-0.6b-fp32-onnx",
+-    "revision": "c00590590f504c607440cb3f79c83ac59dc13fca",
+-    "directory": "models/typhoon-nemotron-gpu",
++    "repo": "ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8",
++    "revision": "e25c2ea82cd1c87e610c243d62a2786811ae00e8",
++    "upstream": "typhoon-ai/typhoon-asr-streaming-nemotron-0.6b",
+     "files": {
+-      "README.md": {
+-        "bytes": 508,
+-        "sha256": "1ada2525a7d709ef6ff7b5529bcbfd3c0a6a449c68f7c8ded8d55d2ea7e47570"
++      "encoder.int8.onnx": {
++        "bytes": 657573660,
++        "sha256": "b4289839619253d60b758105fa1e38025829c80439a41019ee396f65651b3717"
+       },
+-      "decoder.onnx": {
+-        "bytes": 66648237,
+-        "sha256": "1919e1da9c29c615fd6ebb4fbe7ef5ee47883ed272936a6bdaa82a9054dcd622"
++      "decoder.int8.onnx": {
++        "bytes": 16288794,
++        "sha256": "2cb9826010b98d99adc201eb69646c12bc0f6020a53ab3b70e9335ed2262da78"
+       },
+-      "encoder.onnx": {
+-        "bytes": 589458,
+-        "sha256": "f221fdd9ca7b7199040b0f5f0367ab09c23d459715df55b9fbc56fe50b6d1032"
+-      },
+-      "encoder.onnx.data": {
+-        "bytes": 2457029120,
+-        "sha256": "e578b136b179879a27edfeb155b24cdba33a058be57ccd39e2c3ab627c041212"
+-      },
+-      "genai_config.json": {
+-        "bytes": 7715,
+-        "sha256": "6932299de124b8978f290bc981dff4fec688f1caed4f9826f34f6ae241057ffb"
+-      },
+-      "joiner.onnx": {
+-        "bytes": 38809143,
+-        "sha256": "85c65f14be2ac96796dcbf70dc497aee8c5f3a7b75785e0cb25a9662d7454ee8"
++      "joiner.int8.onnx": {
++        "bytes": 10823352,
++        "sha256": "969393fcebe70a41cab9606388d5ec28733a05cf6ee6456573e267a5c26577e9"
+       },
+       "tokens.txt": {
+-        "bytes": 169683,
+-        "sha256": "4a801c3db377ecf3e904cf429d05eade03b4efe5599aaf6041d0817549a97d0b"
++        "bytes": 169681,
++        "sha256": "70300c69129e0e67469d25fd8c39a486f342439be3a56eb62f656c32a26e21c4"
++      },
++      "LICENSE": {
++        "bytes": 2619,
++        "git_blob": "e9e21ba41e5e3ef226a28593fa8c0ae5c72e7295",
++        "sha256": "116493ed1369502b5e29cc559a8fa009a371bae926e769038ebb09885b091221"
++      },
++      "nvidia/NOTICES.txt": {
++        "bytes": 63227,
++        "git_blob": "6890ad80acd43c84e880bf6def22e1aca49acda9",
++        "sha256": "0be1c26445babf81c5178202919abf15e036154c47e5b757c527e15a8a0d6f7d"
++      },
++      "README.md": {
++        "bytes": 2440,
++        "git_blob": "7e322f57a62a3237899f61bc75c0ed20552472a2",
++        "sha256": "63563dff7ac420b99c1bb5e5e49dd369ed4b7eac67fabf93940d395df8399b87"
+       }
+-    }
++    },
++    "directory": "models/typhoon-nemotron-int8"
+   },
+   "llama": {
+-    "repository": "ggml-org/llama.cpp",
+-    "tag": "b12948",
+-    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12948/llama-b12948-bin-win-vulkan-x64.zip",
+-    "sha256": "71b68fe81739eea23b990c4a83661e83a346f9e2fbc5aa03551632fc51a0ae71"
++    "url": "https://github.com/unslothai/llama.cpp/releases/download/b12676-mix-c32dcc8/app-b12676-mix-c32dcc8-windows-x64-cpu.zip",
++    "sha256": "8084048689394e372d286f18b44c817c853b0c6d92b8fca1f0cc34874b8fc344",
++    "source_commit": "ae3eafa9f640827640a8b0dfae5f588eaa6cee86",
++    "binary_build_commit": "6a74164b3",
++    "license_url": "https://raw.githubusercontent.com/unslothai/llama.cpp/ae3eafa9f640827640a8b0dfae5f588eaa6cee86/LICENSE"
+   }
+ }
+diff --git a/windows/requirements-advance.txt b/windows/requirements-advance.txt
+--- a/windows/requirements-advance.txt
++++ b/windows/requirements-advance.txt
+@@ -35,7 +35,8 @@
+ numba==0.68.1
+ numpy==2.5.5
+ onnx==1.23.2
+-onnxruntime-gpu==1.28.0
++sherpa-onnx==2.0.3
++onnxruntime==1.28.0
+ packaging==26.4
+ platformdirs==4.14.9
+ pooch==1.9.0

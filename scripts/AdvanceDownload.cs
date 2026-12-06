@@ -49,7 +49,7 @@ namespace LocalThEn {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             using (var client = new HttpClient(new HttpClientHandler { UseProxy = false })) {
                 client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalThEn-Advance-Downloader/2.0.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalThEn-Advance-Downloader/" + manifest.version);
                 foreach (var part in manifest.parts) {
                     string target = PathIn(directory, part.name);
                     if (Verify(target, part.bytes, part.sha256)) { Console.WriteLine("Verified existing " + part.name); continue; }
