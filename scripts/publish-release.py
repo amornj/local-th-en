@@ -96,6 +96,24 @@ class GitHub:
         finally:
             connection.close()
 
+    def find_release(self, tag):
+        release = self.api("releases/tags/" + urllib.parse.quote(tag, safe=""))
+        if release is not None:
+            return release
+        # A draft can exist before its tag is created, so tag lookup may return
+        # 404. Find it in the authenticated release listing before creating one.
+        matches = []
+        page = 1
+        while True:
+            releases = self.api(f"releases?per_page=100&page={page}") or []
+            matches.extend(item for item in releases if item["tag_name"] == tag and item["draft"])
+            if len(releases) < 100:
+                break
+            page += 1
+        if len(matches) > 1:
+            raise RuntimeError("Multiple drafts use this tag; resolve the duplicate drafts before publishing.")
+        return matches[0] if matches else None
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -121,7 +139,7 @@ def main():
     for path in args.asset:
         if not path.is_file():
             raise FileNotFoundError(path)
-    release = github.api("releases/tags/" + urllib.parse.quote(args.tag, safe=""))
+    release = github.find_release(args.tag)
     title = args.name or "Local TH-EN " + args.tag + " — Complete offline Windows app"
     if release is None:
         release = github.api("releases", {"tag_name": args.tag, "target_commitish": args.commit,
