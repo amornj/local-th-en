@@ -83,7 +83,7 @@ namespace LocalThEn {
             thaiButton = Choice("ก  Speak Thai", "speakThai"); englishButton = Choice("Aa  Speak English", "speakEnglish");
             thaiButton.Click += delegate { SelectLanguage("th"); }; englishButton.Click += delegate { SelectLanguage("en"); };
             layout.Controls.Add(Segments(thaiButton, englishButton), 0, 1);
-            transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation  → EN", "translationMode");
+            transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation", "translationMode");
             transcriptButton.Click += async delegate { await SelectOutput(false); }; translationButton.Click += async delegate { await SelectOutput(true); };
             layout.Controls.Add(Segments(transcriptButton, translationButton), 0, 2);
             var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
@@ -462,8 +462,6 @@ namespace LocalThEn {
             thaiButton.Selected = (recording ? recordingMode == DictationMode.Thai : settings.PreviewMode == "th"); englishButton.Selected = !thaiButton.Selected;
             bool translated = recording || busy ? translateRecording : String.IsNullOrWhiteSpace(note.Transcript) ? SelectedTranslation : note.Translated;
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
-            string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
-            translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
             outputLabel.Text = recording ? (translateRecording ? "Live translation · Draft" : "Live transcript · Draft") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
