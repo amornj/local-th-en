@@ -96,7 +96,7 @@ namespace LocalThEn {
                         await Send(new { op = "start", mode = ModeName(mode) }).ConfigureAwait(false);
                         foreach (byte[] pcm in current.GetConsumingEnumerable()) {
                             try {
-                                var response = await Send(new { op = "audio", pcm = Convert.ToBase64String(pcm) }).ConfigureAwait(false);
+                                var response = await Send(new { op = "audio", pcm = Convert.ToBase64String(pcm), preview = !current.IsAddingCompleted && current.Count < 5 }).ConfigureAwait(false);
                                 var handler = Partial;
                                 if (handler != null) handler(Convert.ToString(response["partial"]));
                             } finally { Array.Clear(pcm, 0, pcm.Length); }

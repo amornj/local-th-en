@@ -8,7 +8,9 @@ using System.Reflection;
 
 namespace LocalThEn {
     internal static class AppVersion {
-        public const string Number = "1.2.3";
+        public const string Title = "Local TH-EN Basic";
+        public const string Number = "1.3.1";
         public const string Display = "v" + Number;
     }
 }
+

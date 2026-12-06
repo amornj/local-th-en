@@ -67,10 +67,14 @@ class Engine:
             raise ValueError("Unsupported dictation mode")
         self.mode = mode
         self.samples = 0
+        self.preview_samples = 0
+        self.preview_start = 0
+        self.preview_parts = []
+        self.partial = ""
         if mode == "th":
             self.thai.start()
 
-    def feed(self, pcm):
+    def feed(self, pcm, preview=True):
         if self.mode is None:
             raise ValueError("No active recording")
         raw = base64.b64decode(pcm, validate=True)
@@ -81,10 +85,36 @@ class Engine:
             return self.thai.feed(pcm)
         if raw:
             self.frames.append(self.np.frombuffer(raw, dtype="<i2").astype(self.np.float32) / 32768.0)
-        return ""
+        # Whisper is not a streaming decoder. Re-decode a bounded, growing
+        # window every three seconds. Final recognition always uses all audio.
+        if preview and self.samples - self.preview_samples >= RATE * 3:
+            self.preview_samples = self.samples
+            audio = self.np.concatenate(self.frames)
+            try:
+                start = self.preview_start
+                if len(audio) - start >= RATE * 14:
+                    cut = min(range(start + RATE * 8, start + RATE * 12, 1600),
+                              key=lambda p: float(self.np.mean(audio[p:p + 1600] ** 2)))
+                    head = self.preview_english(audio[start:cut])
+                    if head:
+                        self.preview_parts.append(head)
+                    self.preview_start = start = cut
+                tail = self.preview_english(audio[start:])
+                self.partial = " ".join(self.preview_parts + ([tail] if tail else []))
+            except Exception:
+                # A partial failure must not lose audio or the final decode.
+                pass
+            finally:
+                audio.fill(0)
+        return self.partial
 
-    def english(self, audio):
-        segments, _ = self.whisper.transcribe(audio, language="en", task="transcribe", beam_size=3,
+    def preview_english(self, audio):
+        if len(audio) < 3200 or not self.vad(audio, self.vad_options):
+            return ""
+        return self.english(audio, beam_size=1)
+
+    def english(self, audio, beam_size=3):
+        segments, _ = self.whisper.transcribe(audio, language="en", task="transcribe", beam_size=beam_size,
                                              vad_filter=False, condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segments
                         if s.no_speech_prob < 0.7 and s.avg_logprob > -1.5).strip()
@@ -140,7 +170,7 @@ def main():
                     engine.start(request.get("mode", "th"))
                     response = {"started": True}
                 elif op == "audio":
-                    response = {"partial": engine.feed(request["pcm"])}
+                    response = {"partial": engine.feed(request["pcm"], preview=request.get("preview", True))}
                 elif op == "finish":
                     response = engine.finish()
                 elif op == "cancel":
@@ -148,7 +178,7 @@ def main():
                     response = {"cancelled": True}
                 elif op == "transcribe":
                     engine.start(request.get("mode", "th"))
-                    engine.feed(request["pcm"])
+                    engine.feed(request["pcm"], preview=False)
                     response = engine.finish()
                 else:
                     raise ValueError("Unknown operation")

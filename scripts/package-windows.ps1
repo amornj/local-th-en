@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$PythonPath = '', [string]$OutputDirectory = '', [string]$RuntimeDirectory = '', [switch]$ReuseRunningQwen)
+param([string]$PythonPath = '', [string]$OutputDirectory = '', [string]$RuntimeDirectory = '', [switch]$ReuseRunningChinda)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -24,7 +24,7 @@ foreach ($property in $lock.files.PSObject.Properties) {
     }
 }
 $english = Get-Content -LiteralPath (Join-Path $projectRoot 'windows\assets-lightweight.json') -Raw | ConvertFrom-Json
-foreach ($asset in @(@("models\$($english.qwen.file)", $english.qwen.sha256), @('models\whisper-tiny\model.bin', $english.speech.model_sha256))) {
+foreach ($asset in @(@("models\$($english.chinda.file)", $english.chinda.sha256), @('models\whisper-tiny\model.bin', $english.speech.model_sha256))) {
     if ((Get-FileHash -LiteralPath (Join-Path $projectRoot $asset[0]) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $asset[1]) { throw "Checksum mismatch: $($asset[0])" }
 }
 & (Join-Path $PSScriptRoot 'build-windows.ps1') -Test -OutputDirectory $OutputDirectory
@@ -36,6 +36,11 @@ if ($RuntimeDirectory) {
     & $PythonPath (Join-Path $PSScriptRoot 'package-python.py') $pythonOutput
     if ($LASTEXITCODE -ne 0) { throw 'Private Python packaging failed.' }
 }
+foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','vcomp140.dll')) {
+    $dll = Join-Path $env:WINDIR "System32\$name"
+    if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
+    Copy-Item -LiteralPath $dll -Destination $pythonOutput -Force
+}
 foreach ($folder in @('models','licenses')) { Copy-Item -LiteralPath (Join-Path $projectRoot $folder) -Destination $OutputDirectory -Recurse -Force }
 $llamaOutput = Join-Path $OutputDirectory 'tools\llama'
 New-Item -ItemType Directory -Force -Path $llamaOutput | Out-Null
@@ -43,17 +48,11 @@ New-Item -ItemType Directory -Force -Path $llamaOutput | Out-Null
 foreach ($item in Get-ChildItem -LiteralPath (Join-Path $projectRoot 'tools\llama') -File) {
     if ($item.Extension -eq '.dll' -or $item.Name -in @('llama-server.exe','LICENSE')) { Copy-Item -LiteralPath $item.FullName -Destination $llamaOutput -Force }
 }
-# Each native executable needs its own app-local C++ runtime. A system-wide
-# installation on the build PC can otherwise hide missing llama dependencies.
 foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','vcomp140.dll')) {
-    $dll = Join-Path $env:WINDIR "System32\$name"
-    if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
-    foreach ($destination in @($pythonOutput, $llamaOutput)) {
-        Copy-Item -LiteralPath $dll -Destination $destination -Force
-    }
+    Copy-Item -LiteralPath (Join-Path $env:WINDIR "System32\$name") -Destination $llamaOutput -Force
 }
 $verifyArgs = @()
-if ($ReuseRunningQwen) { $verifyArgs += '--reuse-qwen' }
+if ($ReuseRunningChinda) { $verifyArgs += '--reuse-chinda' }
 & (Join-Path $OutputDirectory 'VerifyLocalThEn.exe') @verifyArgs
 if ($LASTEXITCODE -ne 0) { throw 'Portable CPU/cleanup smoke verification failed.' }
 & (Join-Path $pythonOutput 'python.exe') -I -B (Join-Path $projectRoot 'Tests\SpeechProtocolTests.py') (Join-Path $OutputDirectory 'models\typhoon-nemotron-int8') (Join-Path $OutputDirectory 'models\whisper-tiny') (Join-Path $OutputDirectory 'speech_worker.py')

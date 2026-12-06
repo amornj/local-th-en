@@ -6,8 +6,8 @@ namespace LocalThEn {
     public sealed class SettingsForm : Form {
         public bool Saved { get; private set; }
         public SettingsForm(Settings settings) {
-            Text = "Local TH-EN " + AppVersion.Display + " · Settings"; ClientSize = new Size(660, 650); MinimumSize = new Size(640, 560);
-            BackColor = Theme.Paper; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
+            Text = AppVersion.Title + " " + AppVersion.Display + " · Settings"; ClientSize = new Size(660, 710); MinimumSize = new Size(640, 620);
+            BackColor = Theme.Paper; ForeColor = Theme.Ink; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent;
             var table = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
             Controls.Add(table);
@@ -28,24 +28,27 @@ namespace LocalThEn {
                 hotkeyTable.Controls.Add(selector, 1, i);
             }
             table.Controls.Add(hotkeyTable);
-            var reset = Theme.Button("Restore default keys"); table.Controls.Add(reset);
+            var reset = Theme.Button("Restore default keys"); reset.AutoSize = true; table.Controls.Add(reset);
             reset.Click += delegate { selectors[0].SelectedIndex = 0; selectors[1].SelectedIndex = 1; };
             var keyStatus = new Label { AutoSize = true, MaximumSize = new Size(570, 0), ForeColor = Theme.Muted }; table.Controls.Add(keyStatus);
             table.Controls.Add(new Label { Text = "Microphone", AutoSize = true });
             var microphone = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 570 };
             microphone.Items.AddRange(AudioRecorder.Devices());
             microphone.SelectedIndex = Math.Min(Math.Max(0, settings.Microphone + 1), microphone.Items.Count - 1); table.Controls.Add(microphone);
-            table.Controls.Add(new Label { Text = "Microphone button preview language", AutoSize = true });
+            table.Controls.Add(new Label { Text = "Default recording language (also selectable in the main window)", AutoSize = true });
             var preview = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
             preview.Items.AddRange(new object[] { "Thai", "English" });
             preview.SelectedIndex = settings.PreviewMode == "en" ? 1 : 0; table.Controls.Add(preview);
             var translate = new CheckBox { Name = "AutoTranslateThaiToEnglish", Text = "Auto translate Thai to English", Checked = settings.AutoTranslateThaiToEnglish, AutoSize = true };
             table.Controls.Add(translate);
+            var translateEnglish = new CheckBox { Name = "AutoTranslateEnglishToThai", Text = "Auto translate English to Thai", Checked = settings.AutoTranslateEnglishToThai, AutoSize = true };
+            table.Controls.Add(translateEnglish);
+            table.Controls.Add(new Label { Text = "These are defaults for each recording language.\nSwitch Transcript / Translation in the note window anytime.", AutoSize = true, ForeColor = Theme.Muted });
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
-            table.Controls.Add(new Label { Text = "All models stay loaded while paused or in the tray.\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
-            var save = Theme.Button("Save settings");
+            table.Controls.Add(new Label { Text = "CPU inference only · All three models stay loaded.\nThai: Typhoon · English: Whisper tiny + ChindaMT cleanup\nTranslation: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
+            var save = Theme.Button("Save settings"); save.AutoSize = true;
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(28, 8, 28, 8), BackColor = Theme.Paper };
             buttons.Controls.Add(save); Controls.Add(buttons); table.BringToFront(); AcceptButton = save;
             Action validate = delegate {
@@ -64,6 +67,7 @@ namespace LocalThEn {
                     settings.PreviewMode = preview.SelectedIndex == 1 ? "en" : "th";
                     settings.AutoInsert = insert.Checked; settings.AutoCopy = copy.Checked;
                     settings.AutoTranslateThaiToEnglish = translate.Checked;
+                    settings.AutoTranslateEnglishToThai = translateEnglish.Checked;
                     settings.Save(); Saved = true; Close();
                 } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check settings"); }
             };

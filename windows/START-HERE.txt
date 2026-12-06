@@ -1,17 +1,12 @@
-LOCAL TH-EN v1.2.3 - WINDOWS OFFLINE DICTATION
+LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 
-1. Extract ALL files from LocalThEn-Windows-x64.zip.
-2. Open LocalThEn.exe and wait for "Ready when you are".
+1. Extract ALL files from LocalThEn-Basic-v1.3.1-Windows-x64.zip.
+2. Open LocalThEn.exe and wait for "Click to record".
 3. Click a text field in another app, hold your shortcut, speak, then release.
-
-CURSOR INSERTION
-v1.2.3 supports writable multiline editors and checks the destination in the
-background. With copying on, it uses one Ctrl+V at the cursor. With copying
-off, it types Unicode. Tools > Test typing tests the same path after 10 seconds.
 
 DEFAULT SHORTCUTS
 Right Alt  — Thai (Typhoon Nemotron 0.6B INT8)
-Right Ctrl — English (Whisper recognition + Qwen2.5 0.5B cleanup)
+Right Ctrl — English (Whisper recognition + ChindaMT 0.8B cleanup)
 
 Open Settings to change each shortcut. Use a different key for each mode.
 Save applies your shortcuts immediately and remembers them at the next launch.
@@ -21,15 +16,11 @@ Caps Lock works normally unless you assign it to Thai or English.
 CPU inference is fixed at 2 threads; no adjustment is required.
 
 For English output from Thai speech, check "Auto translate Thai to English"
-in Settings and save. Typhoon recognizes Thai; Qwen translates its transcript
+in Settings and save. Typhoon recognizes Thai; ChindaMT translates its transcript
 locally. This also applies to the Thai microphone preview. The option is off
 by default and remembered. Review translations before using them.
 
 ALL MODELS AND RUNTIMES ARE INCLUDED
-v1.2.2 includes MSVCP140_1.dll needed by the CPU speech runtime, as well as
-the existing Microsoft C++ DLLs beside Python and llama-server.
-If CPU speech still fails, check the startup error detail and install or repair
-the Microsoft Visual C++ x64 Redistributable if required.
 No separate model download, Python installation, Ollama, account or API key.
 No internet connection is required to use the extracted app.
 Models load at startup and stay in memory while paused or in the tray.
@@ -51,3 +42,12 @@ See README.md for operation, limitations and model details.
 Third-party model and runtime licenses are included.
 
 Project and downloads: https://github.com/amornj/local-th-en
+
+NEW WORKSPACE
+Choose Speak Thai or Speak English, then Transcript or Translation.
+English displays live raw Whisper text while recording; after release ChindaMT cleans the full transcript.
+Switch between transcript and cached translation without re-recording.
+Use Add to scratchpad to collect notes at the cursor. Save both editors as UTF-8 text.
+All inference is CPU-only.
+
+English automatic insertion appends one trailing space, including translated English. Thai output and the note editor remain unchanged.

@@ -25,7 +25,7 @@ The unchanged model license, NVIDIA notices, and conversion README are bundled a
 
 - OpenAI Whisper tiny / SYSTRAN faster-whisper conversion: MIT. See `licenses/Whisper-MIT.txt`.
 - faster-whisper, CTranslate2, Silero VAD and ONNX Runtime: upstream license notices in the bundled wheel distribution directories.
-- Qwen2.5 0.5B Instruct, Q4_K_M conversion by bartowski: Apache-2.0. See `licenses/Qwen-Apache-2.0.txt`.
+- ChindaMT 0.8B, Q4_K_M conversion by mradermacher: Apache-2.0. See `licenses/Chinda-Apache-2.0.txt`.
 - llama.cpp CPU runtime, pinned unsloth build: MIT. See `licenses/llama.cpp-MIT.txt` and `licenses/jsonhpp-MIT.txt`.
 - English/runtime pins and checksums: `assets-lightweight.json`.
 
