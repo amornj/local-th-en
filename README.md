@@ -46,40 +46,38 @@ The package script compiles the AppKit app, freezes a private Python worker, bun
 
 ## Windows
 
-**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.3/LocalThEn-Windows-x64.zip)**
+**[Download Local TH-EN Basic v1.3.1 (complete Windows ZIP)](https://github.com/amornj/local-th-en/releases/download/v1.3.1/LocalThEn-Basic-v1.3.1-Windows-x64.zip)**
 
-One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B Instruct, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together. Use the ZIP above from Releases; GitHub's source-code ZIP is for developers.
+The updated Basic v1.3.1 build includes the application, Typhoon Nemotron 0.6B INT8, ChindaMT 0.8B, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together.
 
-If an existing ZIP shows **VCRUNTIME140.dll** or **MSVCP140.dll was not found** for `llama-server.exe`, close Local TH-EN and install or repair the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe), restarting Windows if requested. For an offline repair without installation, copy `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` and `vcomp140.dll` from the app's `runtime\python` folder into its `tools\llama` folder, then reopen the app. The v1.2.2 package also includes MSVCP140_1.dll, required by CPU speech ONNX Runtime. Startup failures now show the underlying error. If a complete fresh extraction still fails, install or repair the Microsoft Visual C++ x64 Redistributable.
-
-Open `LocalThEn.exe` in the complete portable folder and wait for **Ready when you are**. Click a text field in another app, hold a shortcut, speak, and release the same key to insert.
+Open `LocalThEn.exe` in the complete portable folder and wait for **Click to record**. Click a text field in another app, hold a shortcut, speak, and release the same key to insert.
 
 The main window's heading and title bar show the app version, also included in the EXE's file properties. Quit the older app from the tray before opening an updated copy.
 
 | Hold to speak | Recognition and cleanup |
 | --- | --- |
 | **Right Alt** | Thai: Typhoon ASR Streaming Nemotron 0.6B INT8, with the same Thai Unicode normalization as Local Thai |
-| **Right Ctrl** | English: Whisper tiny INT8 recognition followed by Qwen2.5 0.5B Instruct Q4_K_M cleanup |
+| **Right Ctrl** | English: Whisper tiny INT8 recognition followed by ChindaMT 0.8B Q4_K_M cleanup |
 
-All three models load automatically on startup and stay resident while paused or in the tray. Qwen handles text, so English also needs Whisper to recognize audio. Thai mode now converts common spoken cardinal numbers into Arabic digits (for example, แปดสิบห้า → 85) before optional translation by Qwen. Ambiguous Thai words and unsupported number formats may remain unchanged.
+All three models load automatically on startup and stay resident while paused or in the tray. ChindaMT handles text, so English also needs Whisper to recognize audio. Thai mode now converts common spoken cardinal numbers into Arabic digits (for example, แปดสิบห้า → 85) before optional translation by ChindaMT. Ambiguous Thai words and unsupported number formats may remain unchanged.
 
-Enable **Settings → Auto translate Thai to English**, then save, to receive English text when dictating with the Thai shortcut or the Thai microphone preview. Typhoon recognizes the Thai speech and passes its transcript to the local Qwen model for translation. The English result is shown in the app and used for clipboard copying and automatic insertion according to your settings. This option is off by default and remembered across launches. Review translations, especially names, numbers, and meaning; the bundled Qwen model is small. If translation fails, the original transcript stays visible without automatic copying or insertion.
+Enable **Settings → Auto translate Thai to English**, then save, to receive English text when dictating with the Thai shortcut or the Thai microphone preview. Typhoon recognizes the Thai speech and passes its transcript to the local ChindaMT model for translation. The English result is shown in the app and used for clipboard copying and automatic insertion according to your settings. This option is off by default and remembered across launches. Review translations, especially names, numbers, and meaning; the bundled ChindaMT model is small. If translation fails, the original transcript stays visible without automatic copying or insertion.
 
 Change each shortcut independently in **Settings → Thai / English hotkey**. Choose left/right Alt, Ctrl or Shift, Caps Lock, F1–F24, Pause, Scroll Lock or Insert. These are single hold-to-speak keys. Save applies them immediately and remembers them for the next launch, without reloading models. Each mode must use a different key; **Restore default keys** restores the table above. The main window always shows your current shortcuts. Selected keys are reserved while enabled; pause the app to use them normally.
 
-Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text goes through Qwen only when English translation is enabled. Review names, numbers, and meaning.
+Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text goes through ChindaMT only when English translation is enabled. Review names, numbers, and meaning.
 
 The microphone button records a preview in the app; Settings chooses its language. Completed, cleaned text is **copied to the clipboard by default**, even when automatic insertion is unavailable. Settings can turn copying off; an existing saved preference is retained. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
 
 The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. It flashes **green for 0.5 seconds as soon as the completed, cleaned text is ready**. Green means text has been generated, regardless of automatic insertion. If you do not see the text in your app, press **Ctrl+V**. If automatic copying is disabled, open Local TH-EN and use **Copy text** first. Silence or failed cleanup does not flash green.
 
-Automatic insertion supports writable Windows UI Automation text fields, including multiline editors. With automatic copying enabled, it pastes once at the focused cursor using Ctrl+V. With copying off, it types Unicode without changing the clipboard. Editor checks run in the background so they do not stall recording or shortcut release. Changing the destination, its text or an exposed cursor cancels insertion and keeps the result available for copying. Password and read-only fields are excluded. Elevated apps may require manual copying. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible. **Tools → Test typing…** tests the same insertion path with a Thai/English/emoji sample after a ten-second countdown.
+Automatic insertion uses writable Windows UI Automation text fields. Changing the destination, selection, or cursor cancels insertion and keeps text for copying. Password and read-only fields are excluded. Custom editors or elevated apps may require copying. With automatic copying enabled, the app pastes once at the cursor; with copying disabled it types Unicode without changing the clipboard. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible.
 
 **Word for the web:** its custom browser editor can appear as a container rather than a writable text field with a verifiable cursor. This version cannot automatically insert unless Windows exposes the text and selection required by the checks above. This is a limitation of the app's current insertion method; ordinary paste is supported by Word for the web. Keep Word in **Editing** mode, click the document body, and press **Ctrl+V** after recording. See [Microsoft's copy and paste guidance](https://support.microsoft.com/en-us/word/copy-and-paste-in-office-for-the-web).
 
 ## Local processing
 
-Windows 10/11 x64 with .NET Framework 4.8. CPU inference uses a fixed **2 threads per model**, with no thread setting to adjust. CPU only; no GPU, account, API key, Ollama, or background downloads. Models and the private Python runtime are bundled. Audio and text pass through memory and private pipes, with no recording or transcript history. Preferences use `%LOCALAPPDATA%/LocalThEn`, independently of the reference apps. Qwen uses the app's dedicated loopback port **18394**, with idle unloading disabled.
+Windows 10/11 x64 with .NET Framework 4.8. CPU inference uses a fixed **2 threads per model**, with no thread setting to adjust. CPU only; no GPU, account, API key, Ollama, or background downloads. Models and the private Python runtime are bundled. Audio and text pass through memory and private pipes, with no recording or transcript history. Preferences use `%LOCALAPPDATA%/LocalThEn`, independently of the reference apps. ChindaMT uses the app's dedicated loopback port **18394**, with idle unloading disabled.
 
 Typhoon weights are the checksum-pinned [OhMeet INT8 conversion](https://huggingface.co/ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8), using the required `th-TH` prompt, 128-dimensional features, and CPU streaming. English assets and llama.cpp are pinned in `windows/assets-lightweight.json`. Licenses and notices ship in the package.
 
@@ -101,6 +99,11 @@ Compile and run native tests without downloading:
 python -B Tests\SpeechUnitTests.py
 ```
 
-`VerifyLocalThEn.exe` in the portable folder checks local dependency paths, loads both speech models and Qwen, tests both explicit language modes with silence/repeated captures, and exercises real English cleanup and Thai-to-English translation without recording the microphone. `Tests/SpeechProtocolTests.py` checks worker framing, invalid requests, recovery, cancellation, and repeated modes.
+`VerifyLocalThEn.exe` in the portable folder checks local dependency paths, loads both speech models and ChindaMT, tests both explicit language modes with silence/repeated captures, and exercises real English cleanup and Thai-to-English translation without recording the microphone. `Tests/SpeechProtocolTests.py` checks worker framing, invalid requests, recovery, cancellation, and repeated modes.
 
-This is an independent app, unaffiliated with Typhoon, NVIDIA, Qwen, or Wispr Flow.
+This is an independent app, unaffiliated with Typhoon, NVIDIA, ChindaMT, or Wispr Flow.
+
+### Windows Basic v1.3.1
+Advance-style dark note workspace, bilingual transcript/translation views, scratchpad, and live revisable Whisper English previews. The full final recording is recognized before ChindaMT cleanup. CPU-only, with existing bundled models.
+
+English automatic insertion (including Thai-to-English output) adds one trailing space between consecutive dictations. Notes and manual copy retain the original text.
