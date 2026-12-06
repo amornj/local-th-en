@@ -46,11 +46,11 @@ The package script compiles the AppKit app, freezes a private Python worker, bun
 
 ## Windows
 
-**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.1/LocalThEn-Windows-x64.zip)**
+**[Download the complete Windows app ZIP](https://github.com/amornj/local-th-en/releases/download/v1.2.2/LocalThEn-Windows-x64.zip)**
 
 One download includes the application, Typhoon Nemotron 0.6B INT8, Qwen2.5 0.5B Instruct, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together. Use the ZIP above from Releases; GitHub's source-code ZIP is for developers.
 
-If an existing ZIP shows **VCRUNTIME140.dll** or **MSVCP140.dll was not found** for `llama-server.exe`, close Local TH-EN and install or repair the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe), restarting Windows if requested. For an offline repair without installation, copy `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` and `vcomp140.dll` from the app's `runtime\python` folder into its `tools\llama` folder, then reopen the app. The package scripts now include these DLLs beside both native executables.
+If an existing ZIP shows **VCRUNTIME140.dll** or **MSVCP140.dll was not found** for `llama-server.exe`, close Local TH-EN and install or repair the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe), restarting Windows if requested. For an offline repair without installation, copy `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` and `vcomp140.dll` from the app's `runtime\python` folder into its `tools\llama` folder, then reopen the app. The v1.2.2 package also includes MSVCP140_1.dll, required by CPU speech ONNX Runtime. Startup failures now show the underlying error. If a complete fresh extraction still fails, install or repair the Microsoft Visual C++ x64 Redistributable.
 
 Open `LocalThEn.exe` in the complete portable folder and wait for **Ready when you are**. Click a text field in another app, hold a shortcut, speak, and release the same key to insert.
 
@@ -61,7 +61,7 @@ The main window's heading and title bar show the app version, also included in t
 | **Right Alt** | Thai: Typhoon ASR Streaming Nemotron 0.6B INT8, with the same Thai Unicode normalization as Local Thai |
 | **Right Ctrl** | English: Whisper tiny INT8 recognition followed by Qwen2.5 0.5B Instruct Q4_K_M cleanup |
 
-All three models load automatically on startup and stay resident while paused or in the tray. Qwen handles text, so English also needs Whisper to recognize audio. Typhoon is a speech model: Thai mode follows Local Thai's normalization, with optional English translation by Qwen.
+All three models load automatically on startup and stay resident while paused or in the tray. Qwen handles text, so English also needs Whisper to recognize audio. Thai mode now converts common spoken cardinal numbers into Arabic digits (for example, แปดสิบห้า → 85) before optional translation by Qwen. Ambiguous Thai words and unsupported number formats may remain unchanged.
 
 Enable **Settings → Auto translate Thai to English**, then save, to receive English text when dictating with the Thai shortcut or the Thai microphone preview. Typhoon recognizes the Thai speech and passes its transcript to the local Qwen model for translation. The English result is shown in the app and used for clipboard copying and automatic insertion according to your settings. This option is off by default and remembered across launches. Review translations, especially names, numbers, and meaning; the bundled Qwen model is small. If translation fails, the original transcript stays visible without automatic copying or insertion.
 
