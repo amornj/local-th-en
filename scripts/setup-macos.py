@@ -32,6 +32,7 @@ def main():
         '-DGGML_METAL=OFF', '-DGGML_BLAS=OFF', '-DGGML_OPENMP=OFF',
         '-DGGML_NATIVE=OFF', '-DGGML_BMI2=OFF', '-DGGML_BACKEND_DL=OFF',
         '-DLLAMA_CURL=OFF', '-DLLAMA_OPENSSL=OFF', '-DLLAMA_BUILD_SERVER=ON',
+        '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_USE_PREBUILT_UI=OFF',
         '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', env=environment)
     run('cmake', '--build', build, '--config', 'Release', '--target', 'llama-server', '-j', '4', env=environment)
     output = ROOT / '.build/macos/tools/llama'
