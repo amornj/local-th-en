@@ -34,8 +34,16 @@ def main():
         ROOT / "macos/Sources/TextInsertion.swift", ROOT / "macos/Sources/RecordingButton.swift",
         ROOT / "macos/Tests/Insertion/main.swift", "-o", build / "test-insertion")
     run(build / "test-insertion")
+    run("swiftc", "-swift-version", "5", ROOT / "macos/Sources/DictationKeys.swift",
+        ROOT / "macos/Sources/NoteDocument.swift", ROOT / "macos/Tests/Notes/main.swift", "-o", build / "test-notes")
+    run(build / "test-notes")
+    run("swiftc", "-swift-version", "5", ROOT / "macos/Sources/DictationKeys.swift",
+        ROOT / "macos/Sources/SpeechService.swift", ROOT / "macos/Tests/Transport/main.swift", "-o", build / "test-transport")
+    run(build / "test-transport")
     run(sys.executable, "-B", ROOT / "macos/Tests/test_worker.py")
     run(sys.executable, "-B", ROOT / "Tests/SpeechUnitTests.py")
+    if not (build / "tools/llama/llama-server").is_file():
+        raise RuntimeError("Build the ChindaMT engine first with scripts/setup-macos.py")
     run(sys.executable, ROOT / "scripts/download-macos-assets.py")
     runtime = build / "runtime" / "local-th-en-worker"
     if not args.reuse_worker:
@@ -44,10 +52,10 @@ def main():
                    "--workpath", str(build / "pyinstaller"), "--specpath", str(build),
                    "--paths", str(ROOT / "windows"), "--add-data", f"{ROOT / 'windows/assets.json'}:.",
                    "--exclude-module", "tkinter", "--exclude-module", "torch", "--exclude-module", "transformers"]
-        for package in ("faster_whisper", "llama_cpp", "sherpa_onnx", "sherpa_onnx_core"):
+        for package in ("faster_whisper", "sherpa_onnx", "sherpa_onnx_core"):
             command.extend(["--collect-all", package])
         command.append(str(ROOT / "macos/worker.py"))
-        run(*command)
+        run(*command, env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(build / "pyinstaller-cache")})
     if not (runtime / "local-th-en-worker").is_file():
         raise RuntimeError("Frozen speech runtime is missing")
     package = ROOT / "dist" / f"LocalThEn-macOS-{arch}"
@@ -65,7 +73,11 @@ def main():
     run("swift", ROOT / "macos/CreateIcon.swift", iconset)
     run("iconutil", "-c", "icns", iconset, "-o", resources / "AppIcon.icns")
     shutil.copytree(runtime, resources / "speech", symlinks=True)
-    shutil.copytree(ROOT / "models", resources / "models", ignore=shutil.ignore_patterns("*.part", "*.partial"))
+    # Copy only the three required models; never ship an obsolete Qwen model.
+    for name in ("typhoon-nemotron-int8", "whisper-tiny", "chinda"):
+        shutil.copytree(ROOT / "models" / name, resources / "models" / name,
+                        ignore=shutil.ignore_patterns("*.part", "*.partial"))
+    shutil.copytree(build / "tools", resources / "tools")
     notices = resources / "licenses"
     shutil.copytree(ROOT / "licenses", notices)
     shutil.copy2(ROOT / "macos/THIRD-PARTY-NOTICES.md", resources / "THIRD-PARTY-NOTICES.md")
@@ -99,6 +111,15 @@ def main():
         if archive.exists():
             archive.unlink()
         run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", package, archive)
+        if archive.stat().st_size >= 2 * 1024**3:
+            raise RuntimeError("Archive exceeds the GitHub release asset limit")
+        # Verify the actual distributed archive after extraction.
+        extracted = build / "extracted"
+        if extracted.exists(): shutil.rmtree(extracted)
+        run("ditto", "-x", "-k", archive, extracted)
+        extracted_app = extracted / package.name / app.name
+        run("codesign", "--verify", "--deep", "--strict", extracted_app)
+        run(sys.executable, ROOT / "macos/Tests/verify_bundle.py", extracted_app)
         with archive.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n")

@@ -18,8 +18,8 @@ if __name__ == "__main__":
     thai = load("thai", "download-model.py")
     thai.download(ROOT / "models" / "typhoon-nemotron-int8")
     lock = json.loads((ROOT / "windows" / "assets-lightweight.json").read_text())
-    qwen, speech = lock["qwen"], lock["speech"]
-    lightweight.download(qwen["url"], ROOT / "models" / qwen["file"], qwen["sha256"])
+    chinda, speech = lock["chinda"], lock["speech"]
+    lightweight.download(chinda["url"], ROOT / "models" / chinda["file"], chinda["sha256"])
     for name in speech["files"]:
         lightweight.download(f"https://huggingface.co/{speech['repo']}/resolve/{speech['revision']}/{name}",
                              ROOT / "models" / "whisper-tiny" / name,
