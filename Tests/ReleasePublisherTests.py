@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+import tempfile
 
 spec = importlib.util.spec_from_file_location("publisher", Path(__file__).resolve().parents[1]/"scripts/publish-release.py")
 publisher = importlib.util.module_from_spec(spec)
@@ -46,6 +48,33 @@ class ReleaseLookupTests(unittest.TestCase):
         github, _ = self.lookup([None, [dict(draft, id=5), dict(draft, id=6)]])
         with self.assertRaisesRegex(RuntimeError, "Multiple drafts"):
             github.find_release("advance-v2.1.0")
+
+    def test_resuming_and_publishing_explicitly_preserve_the_requested_tag(self):
+        class FakeGitHub:
+            def __init__(self):
+                self.release = {"id":7, "tag_name":"advance-v2.1.0", "draft":True, "assets":[], "html_url":"https://example.test/release"}
+                self.updates = []
+            def find_release(self, tag):
+                return dict(self.release)
+            def api(self, route, data=None, method=None):
+                self.updates.append(data)
+                self.release.update(data)
+                return dict(self.release)
+            def upload(self, release, path):
+                pass
+        github = FakeGitHub()
+        commit = "a"*40
+        with tempfile.TemporaryDirectory() as directory:
+            notes = Path(directory)/"notes.md"; notes.write_text("Release notes")
+            asset = Path(directory)/"asset.zip"; asset.write_bytes(b"fixture")
+            args = ["publisher", "--tag", "advance-v2.1.0", "--commit", commit, "--notes", str(notes), "--asset", str(asset)]
+            with patch.object(publisher, "GitHub", return_value=github), patch("sys.argv", args), patch("builtins.print"):
+                publisher.main()
+        self.assertEqual(len(github.updates), 2)
+        for update in github.updates:
+            self.assertEqual(update["tag_name"], "advance-v2.1.0")
+            self.assertEqual(update["target_commitish"], commit)
+        self.assertFalse(github.release["draft"])
 
 
 if __name__ == "__main__":

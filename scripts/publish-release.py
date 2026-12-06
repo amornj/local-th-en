@@ -149,7 +149,7 @@ def main():
     elif not release["draft"]:
         raise RuntimeError("The selected release is already public; choose a new version.")
     else:
-        release = github.api(f"releases/{release['id']}", {"target_commitish": args.commit,
+        release = github.api(f"releases/{release['id']}", {"tag_name": args.tag, "target_commitish": args.commit,
             "name": title,
             "body": args.notes.read_text(encoding="utf-8"), "prerelease": args.prerelease}, method="PATCH")
     for path in args.asset:
@@ -162,7 +162,10 @@ def main():
                     raise
                 print(f"Upload interrupted ({type(error).__name__}); retrying.", flush=True)
                 time.sleep(2)
-    published = github.api(f"releases/{release['id']}", {"draft": False, "make_latest": args.make_latest}, method="PATCH")
+    published = github.api(f"releases/{release['id']}", {"tag_name": args.tag, "target_commitish": args.commit,
+        "draft": False, "make_latest": args.make_latest}, method="PATCH")
+    if published["tag_name"] != args.tag or published["draft"]:
+        raise RuntimeError("GitHub did not publish the requested release tag. Check the release before retrying.")
     print(json.dumps({"release": published["html_url"], "tag": published["tag_name"],
                       "assets": [{"name": a["name"], "size": a["size"], "digest": a.get("digest"),
                                   "url": a["browser_download_url"]} for a in published["assets"]]}, indent=2), flush=True)
