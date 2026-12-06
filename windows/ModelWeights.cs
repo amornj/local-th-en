@@ -22,18 +22,18 @@ namespace LocalThEn {
                         uint type = reader.ReadUInt32();
                         if (key == "general.name" && type == 8) name = ReadString(reader);
                         else if (key == "general.architecture" && type == 8) architecture = ReadString(reader);
-                        else if (key == "qwen2.block_count" && type == 4) blocks = reader.ReadUInt32();
-                        else if (key == "qwen2.embedding_length" && type == 4) embedding = reader.ReadUInt32();
+                        else if (key == "qwen35.block_count" && type == 4) blocks = reader.ReadUInt32();
+                        else if (key == "qwen35.embedding_length" && type == 4) embedding = reader.ReadUInt32();
                         else Skip(reader, type, 0);
                         if (name.Length > 0 && architecture.Length > 0 && blocks > 0 && embedding > 0) break;
                     }
-                    if (architecture != "qwen2" || blocks != 24 || embedding != 896 ||
-                        !Regex.IsMatch(name, @"qwen2[._ -]*5.*0[._ -]*5b.*instruct", RegexOptions.IgnoreCase))
+                    if (architecture != "qwen35" || blocks != 24 || embedding != 1024 ||
+                        !Regex.IsMatch(name, @"chindamt.*0[._ -]*8b", RegexOptions.IgnoreCase))
                         throw new InvalidDataException();
                 }
             } catch (Exception ex) {
                 if (!(ex is IOException) && !(ex is ArgumentException) && !(ex is UnauthorizedAccessException)) throw;
-                throw new InvalidOperationException("Local TH-EN supports only Qwen 2.5 0.5B Instruct GGUF weights. Re-extract the bundled model.");
+                throw new InvalidOperationException("Basic requires the bundled ChindaMT 0.8B GGUF weights. Re-extract the complete app.");
             }
         }
         private static string ReadString(BinaryReader reader) {
