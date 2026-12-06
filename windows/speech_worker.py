@@ -3,15 +3,32 @@ import argparse
 import base64
 import contextlib
 import json
+import os
 from pathlib import Path
 import sys
 import time
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from thai_numbers import normalize_numbers
 from typhoon import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
 
 CPU_THREADS = 2
+
+# Keep the private DLL search directory registered for the life of the worker.
+_dll_directory = None
+
+def prepare_cpu_runtime():
+    global _dll_directory
+    runtime = Path(sys.executable).resolve().parent
+    if sys.platform == "win32" and list(runtime.glob("python*._pth")):
+        import ctypes
+        _dll_directory = os.add_dll_directory(str(runtime))
+        for name in ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "vcomp140.dll"):
+            path = runtime / name
+            if not path.is_file():
+                raise RuntimeError("Missing bundled runtime: " + name)
+            ctypes.WinDLL(str(path))
 
 def emit(value):
     print(json.dumps(value, ensure_ascii=True), flush=True)
@@ -78,7 +95,7 @@ class Engine:
         audio = None
         try:
             if self.mode == "th":
-                text = self.thai.finish()
+                text = normalize_numbers(self.thai.finish())
                 return {"text": text, "language": "th", "segments": [{"language": "th", "text": text}] if text else []}
             audio = self.np.concatenate(self.frames) if self.frames else self.np.zeros(0, dtype=self.np.float32)
             if len(audio) < 3200 or float(self.np.sqrt(self.np.mean(audio * audio))) < 0.003:
@@ -102,14 +119,17 @@ def main():
     started = time.perf_counter()
     try:
         with contextlib.redirect_stdout(sys.stderr):
+            prepare_cpu_runtime()
             engine = Engine(args.model, args.english_model)
         emit({"ready": True, "provider": "cpu", "languages": ["th", "en"],
               "threads": CPU_THREADS,
               "load_seconds": round(time.perf_counter() - started, 3)})
-    except Exception:
+    except Exception as exc:
         if args.diagnostics:
             traceback.print_exc(file=sys.stderr)
-        emit({"error": "Cannot load Thai and English speech on CPU. Re-extract the complete app or run scripts/setup.ps1."})
+        detail = " ".join(str(exc).split())[:350]
+        emit({"error": "CPU speech startup failed (" + type(exc).__name__ + "): " + detail +
+              ". Extract the complete ZIP to a new folder. If this persists, repair Microsoft Visual C++ x64 Redistributable."})
         return 1
     for line in sys.stdin:
         try:

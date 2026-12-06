@@ -13,7 +13,7 @@ namespace LocalThEn {
             // Check the package even when a system-wide VC++ installation would
             // allow the models to load and mask an incomplete portable bundle.
             foreach (string directory in new[] { "runtime/python", "tools/llama" }) {
-                foreach (string name in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" }) {
+                foreach (string name in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "vcomp140.dll" }) {
                     string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, directory, name);
                     if (!File.Exists(path)) throw new Exception("Portable Visual C++ runtime is missing: " + path);
                 }
