@@ -392,7 +392,7 @@ namespace LocalThEn {
             try {
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: Typhoon and Whisper ready on CPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: Pathumma and Whisper ready on CPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -437,7 +437,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "Typhoon + Whisper + ChindaMT · Loading." : ready ? "Typhoon INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
+            modelStatus.Text = loading ? "Pathumma + Whisper + ChindaMT · Loading." : ready ? "Pathumma Streaming 0.6B INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             bool editable = !recording && !busy;
             output.ReadOnly = !editable;
@@ -449,7 +449,7 @@ namespace LocalThEn {
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
             string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
             translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
-            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "Typhoon live transcript · Draft") :
+            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "Pathumma live transcript · Draft") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
             emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;

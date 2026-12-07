@@ -1,6 +1,22 @@
 # Local TH-EN for Windows and macOS
 
-One offline app for Thai and English dictation. Adapted from [Local Thai](https://github.com/amornj/local-thai) and [Local Wispr Windows](https://github.com/amornj/local-wispr-window).
+## Windows Basic v1.4.0 — Pathumma streaming
+
+[Download the complete Windows x64 ZIP](https://github.com/amornj/local-th-en/releases/download/v1.4.0/LocalThEn-Basic-v1.4.0-Windows-x64.zip).
+Extract the entire ZIP, quit the previous app from Tools → Quit, then open LocalThEn.exe.
+
+- Thai and mixed Thai-English speech: **NECTEC Pathumma ASR Streaming 0.6B**, CPU INT8 ONNX, 560 ms streaming chunks.
+- English mode: Whisper tiny with live previews, followed by ChindaMT 0.8B cleanup.
+- ChindaMT Thai ↔ English translation, editable transcript, scratchpad, configurable shortcuts, and English insertion spacing are retained.
+- Typhoon weights are excluded from the Windows Basic package. Saved paths to the old model are migrated to the bundled Pathumma directory.
+- All models, private runtimes, DLLs and licenses are included. Windows 10/11 x64, .NET Framework 4.8; no GPU, Python installation or connection is required at runtime.
+
+Default shortcuts: hold Right Alt for Thai/mixed speech or Right Ctrl for English. Switch between Transcript and Translation after recording.
+Pathumma uses incremental cached decoding while audio arrives; the final encoder chunk is flushed on release. Actual CPU speed depends on the computer.
+
+Source builds: `scripts/setup.ps1` downloads the converted Pathumma model asset from v1.4.0. To reproduce the conversion, use `scripts/export-pathumma.py` with the build dependencies in `.github/workflows/windows-pathumma.yml` (Python 3.11, PyTorch, NeMo). NeMo/PyTorch are build-time dependencies only.
+
+The release pipeline validates model provenance/checksums, compiles the native app, exercises real Thai/English speech and incremental streaming, tests cancellation and malformed requests, then extracts and retests the portable ZIP before publication. Live microphone and cross-app insertion still require a manual check on the target PC.
 
 ## macOS
 
@@ -40,66 +56,22 @@ uv pip install --python .venv-macos/bin/python -r macos/requirements.txt
 
 The build compiles a pinned, static CPU llama.cpp engine capable of running ChindaMT, freezes the speech worker, and includes only the three required models and their licenses. It checks native hotkeys, insertion, note state, both speech languages, bidirectional translation, silence, cancellation, preview events and malformed-request recovery. The ZIP is extracted and the shipped worker retested before publication. The GitHub Actions workflow builds Intel and Apple Silicon on native runners, and publishes the release only after both verified ZIPs and checksums are uploaded. CI signs ad hoc; local builds use an available Apple signing identity or `MACOS_SIGNING_IDENTITY`.
 
-## Windows
+## Build Windows Basic
 
-**[Download Local TH-EN Basic v1.3.1 (complete Windows ZIP)](https://github.com/amornj/local-th-en/releases/download/v1.3.1/LocalThEn-Basic-v1.3.1-Windows-x64.zip)**
+`scripts/setup.ps1` installs the CPU speech wheels and downloads Pathumma, Whisper,
+ChindaMT and llama.cpp. `scripts/build-windows.ps1 -Test` builds the native app and
+runs its checks. `scripts/package-windows.ps1` assembles the private runtime and
+copies only the three approved model directories before verifying the portable ZIP.
 
-The updated Basic v1.3.1 build includes the application, Typhoon Nemotron 0.6B INT8, ChindaMT 0.8B, Whisper tiny for English recognition, and all required runtimes. Extract **all** files, then double-click `LocalThEn.exe`. No separate model, Python or Ollama installation is needed. The app runs offline after extraction; keep the complete folder together.
+Model provenance and conversion parameters are pinned in `windows/assets-pathumma.json`.
+The converted model carries `pathumma.json` with source revision, checkpoint SHA-256,
+export tool versions and every weight/token hash. The worker checks these before loading.
+The Windows release workflow reproduces the conversion from the original checkpoint;
+PyTorch and NeMo are excluded from the end-user download.
 
-Open `LocalThEn.exe` in the complete portable folder and wait for **Click to record**. Click a text field in another app, hold a shortcut, speak, and release the same key to insert.
+All recording and inference are local. Audio is kept in memory. Pause restores normal
+shortcut behavior; closing the window keeps the app in the tray. Use Tools → Quit to exit.
+The Thai button also handles English terms mixed into Thai speech. English mode remains
+Whisper. Review transcripts and translations for names, numbers and meaning.
 
-The main window's heading and title bar show the app version, also included in the EXE's file properties. Quit the older app from the tray before opening an updated copy.
-
-| Hold to speak | Recognition and cleanup |
-| --- | --- |
-| **Right Alt** | Thai: Typhoon ASR Streaming Nemotron 0.6B INT8, with the same Thai Unicode normalization as Local Thai |
-| **Right Ctrl** | English: Whisper tiny INT8 recognition followed by ChindaMT 0.8B Q4_K_M cleanup |
-
-All three models load automatically on startup and stay resident while paused or in the tray. ChindaMT handles text, so English also needs Whisper to recognize audio. Thai mode now converts common spoken cardinal numbers into Arabic digits (for example, แปดสิบห้า → 85) before optional translation by ChindaMT. Ambiguous Thai words and unsupported number formats may remain unchanged.
-
-Enable **Settings → Auto translate Thai to English**, then save, to receive English text when dictating with the Thai shortcut or the Thai microphone preview. Typhoon recognizes the Thai speech and passes its transcript to the local ChindaMT model for translation. The English result is shown in the app and used for clipboard copying and automatic insertion according to your settings. This option is off by default and remembered across launches. Review translations, especially names, numbers, and meaning; the bundled ChindaMT model is small. If translation fails, the original transcript stays visible without automatic copying or insertion.
-
-Change each shortcut independently in **Settings → Thai / English hotkey**. Choose left/right Alt, Ctrl or Shift, Caps Lock, F1–F24, Pause, Scroll Lock or Insert. These are single hold-to-speak keys. Save applies them immediately and remembers them for the next launch, without reloading models. Each mode must use a different key; **Restore default keys** restores the table above. The main window always shows your current shortcuts. Selected keys are reserved while enabled; pause the app to use them normally.
-
-Choose the Thai or English hotkey for each recording. Language detection is not used. Caps Lock works normally unless you assign it to one of the two languages. Thai text goes through ChindaMT only when English translation is enabled. Review names, numbers, and meaning.
-
-The microphone button records a preview in the app; Settings chooses its language. Completed, cleaned text is **copied to the clipboard by default**, even when automatic insertion is unavailable. Settings can turn copying off; an existing saved preference is retained. **Copy text** copies manually. **Clear** removes the current text. Closing keeps the app in the tray; **Tools → Quit Local TH-EN** exits and stops its own workers. Pause keeps all models loaded and restores normal use of your selected keys. Recordings stop after two minutes.
-
-The tray icon stays **yellow while recording**, whether the window is open, minimized, or closed to the tray. It flashes **green for 0.5 seconds as soon as the completed, cleaned text is ready**. Green means text has been generated, regardless of automatic insertion. If you do not see the text in your app, press **Ctrl+V**. If automatic copying is disabled, open Local TH-EN and use **Copy text** first. Silence or failed cleanup does not flash green.
-
-Automatic insertion uses writable Windows UI Automation text fields. Changing the destination, selection, or cursor cancels insertion and keeps text for copying. Password and read-only fields are excluded. Custom editors or elevated apps may require copying. With automatic copying enabled, the app pastes once at the cursor; with copying disabled it types Unicode without changing the clipboard. Failed or truncated cleanup is never inserted automatically; the raw transcript remains visible.
-
-**Word for the web:** its custom browser editor can appear as a container rather than a writable text field with a verifiable cursor. This version cannot automatically insert unless Windows exposes the text and selection required by the checks above. This is a limitation of the app's current insertion method; ordinary paste is supported by Word for the web. Keep Word in **Editing** mode, click the document body, and press **Ctrl+V** after recording. See [Microsoft's copy and paste guidance](https://support.microsoft.com/en-us/word/copy-and-paste-in-office-for-the-web).
-
-## Local processing
-
-Windows 10/11 x64 with .NET Framework 4.8. CPU inference uses a fixed **2 threads per model**, with no thread setting to adjust. CPU only; no GPU, account, API key, Ollama, or background downloads. Models and the private Python runtime are bundled. Audio and text pass through memory and private pipes, with no recording or transcript history. Preferences use `%LOCALAPPDATA%/LocalThEn`, independently of the reference apps. ChindaMT uses the app's dedicated loopback port **18394**, with idle unloading disabled.
-
-Typhoon weights are the checksum-pinned [OhMeet INT8 conversion](https://huggingface.co/ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8), using the required `th-TH` prompt, 128-dimensional features, and CPU streaming. English assets and llama.cpp are pinned in `windows/assets-lightweight.json`. Licenses and notices ship in the package.
-
-## Build and package
-
-On an internet-connected Windows x64 build computer with **Python 3.14**:
-
-```powershell
-.\scripts\setup.ps1
-.\scripts\package-windows.ps1
-```
-
-Setup installs the pinned CPU dependencies, fetches/verifies assets, compiles, and runs native tests. Downloads happen only during setup. Output: `dist/LocalThEn-Windows-x64/LocalThEn.exe` and the complete `.zip` with its `.sha256` file. Distribute the whole ZIP, not just the EXE. Generated weights and runtimes are excluded from Git.
-
-Compile and run native tests without downloading:
-
-```powershell
-.\scripts\build-windows.ps1 -Test
-python -B Tests\SpeechUnitTests.py
-```
-
-`VerifyLocalThEn.exe` in the portable folder checks local dependency paths, loads both speech models and ChindaMT, tests both explicit language modes with silence/repeated captures, and exercises real English cleanup and Thai-to-English translation without recording the microphone. `Tests/SpeechProtocolTests.py` checks worker framing, invalid requests, recovery, cancellation, and repeated modes.
-
-This is an independent app, unaffiliated with Typhoon, NVIDIA, ChindaMT, or Wispr Flow.
-
-### Windows Basic v1.3.1
-Advance-style dark note workspace, bilingual transcript/translation views, scratchpad, and live revisable Whisper English previews. The full final recording is recognized before ChindaMT cleanup. CPU-only, with existing bundled models.
-
-English automatic insertion (including Thai-to-English output) adds one trailing space between consecutive dictations. Notes and manual copy retain the original text.
+This is an independent app, unaffiliated with NECTEC, NVIDIA, ChindaMT or Wispr Flow.

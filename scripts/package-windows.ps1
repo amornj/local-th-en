@@ -13,8 +13,8 @@ $pythonOutput = Join-Path $OutputDirectory 'runtime\python'
 if ((Test-Path -LiteralPath $pythonOutput) -and (Get-ChildItem -LiteralPath $pythonOutput -Force | Select-Object -First 1)) {
     throw 'Use a new output directory when packaging again; existing runtimes are never deleted automatically.'
 }
-$model = Join-Path $projectRoot 'models\typhoon-nemotron-int8'
-$lock = Get-Content -LiteralPath (Join-Path $projectRoot 'windows\assets.json') -Raw | ConvertFrom-Json
+$model = Join-Path $projectRoot 'models\pathumma-streaming-int8'
+$lock = Get-Content -LiteralPath (Join-Path $model 'pathumma.json') -Raw | ConvertFrom-Json
 foreach ($property in $lock.files.PSObject.Properties) {
     $path = Join-Path $model $property.Name
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing $path. Run scripts/setup.ps1." }
@@ -41,7 +41,11 @@ foreach ($name in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvc
     if (-not (Test-Path -LiteralPath $dll)) { throw "Build machine is missing $name" }
     Copy-Item -LiteralPath $dll -Destination $pythonOutput -Force
 }
-foreach ($folder in @('models','licenses')) { Copy-Item -LiteralPath (Join-Path $projectRoot $folder) -Destination $OutputDirectory -Recurse -Force }
+Copy-Item -LiteralPath (Join-Path $projectRoot 'licenses') -Destination $OutputDirectory -Recurse -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $OutputDirectory 'models') | Out-Null
+foreach ($modelName in @('pathumma-streaming-int8','whisper-tiny','chinda')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot "models/$modelName") -Destination (Join-Path $OutputDirectory 'models') -Recurse -Force
+}
 $llamaOutput = Join-Path $OutputDirectory 'tools\llama'
 New-Item -ItemType Directory -Force -Path $llamaOutput | Out-Null
 # This pinned modular build needs its CPU backend DLLs alongside the server executable.
@@ -55,7 +59,7 @@ $verifyArgs = @()
 if ($ReuseRunningChinda) { $verifyArgs += '--reuse-chinda' }
 & (Join-Path $OutputDirectory 'VerifyLocalThEn.exe') @verifyArgs
 if ($LASTEXITCODE -ne 0) { throw 'Portable CPU/cleanup smoke verification failed.' }
-& (Join-Path $pythonOutput 'python.exe') -I -B (Join-Path $projectRoot 'Tests\SpeechProtocolTests.py') (Join-Path $OutputDirectory 'models\typhoon-nemotron-int8') (Join-Path $OutputDirectory 'models\whisper-tiny') (Join-Path $OutputDirectory 'speech_worker.py')
+& (Join-Path $pythonOutput 'python.exe') -I -B (Join-Path $projectRoot 'Tests\SpeechProtocolTests.py') (Join-Path $OutputDirectory 'models\pathumma-streaming-int8') (Join-Path $OutputDirectory 'models\whisper-tiny') (Join-Path $OutputDirectory 'speech_worker.py')
 if ($LASTEXITCODE -ne 0) { throw 'Portable speech protocol verification failed.' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($OutputDirectory, $archive, [IO.Compression.CompressionLevel]::Optimal, $true)

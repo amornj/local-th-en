@@ -2,15 +2,22 @@
 
 Local TH-EN adapts the native Windows dictation application in the user's `local-wispr` project. It uses Windows/.NET Framework APIs for the window, audio input, keyboard hook and Unicode insertion.
 
-## Typhoon ASR Streaming Nemotron 0.6B
+## Pathumma ASR Streaming 0.6B
 
-Original weights and Thai adaptation: Typhoon / SCB DataX / SCB 10X. Base: NVIDIA Nemotron 3.5 ASR Streaming 0.6B. License: **OpenMDW-1.1**. The community INT8 ONNX export is by OhMeet. Conversion changes the file format and quantizes the weights; it is not endorsed by the original model authors.
+Thai-English adaptation: NECTEC, Pattara Tipaksorn and Siwakorn Kaewwichai.
+Source: https://huggingface.co/nectec/Pathumma-asr-streaming-th-0.6b
+Base: NVIDIA Nemotron Speech Streaming EN 0.6B.
+Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
+License: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+Trustworthy AI terms: https://www.nvidia.com/en-us/agreements/trustworthy-ai/terms/
 
-Original model: https://huggingface.co/typhoon-ai/typhoon-asr-streaming-nemotron-0.6b
-
-Conversion: https://huggingface.co/ohmeet-com/typhoon-asr-streaming-nemotron-0.6b-sherpa-onnx-560ms-int8
-
-The unchanged model license, NVIDIA notices, and conversion README are bundled at `models/typhoon-nemotron-int8/LICENSE`, `models/typhoon-nemotron-int8/nvidia/NOTICES.txt`, and `models/typhoon-nemotron-int8/README.md`. Asset revisions/checksums are in `assets.json`.
+Local TH-EN exports the pinned NeMo checkpoint to streaming ONNX and dynamically
+quantizes weights to INT8 for CPU inference at a 560 ms chunk size. It does not
+retrain the weights. The original model card, license agreement, attribution,
+source checkpoint SHA-256 and hashes of the converted files are included in
+`models/pathumma-streaming-int8`. This is not an official NVIDIA or NECTEC release.
+The exporter is adapted from k2-fsa/sherpa-onnx, copyright 2026 Xiaomi Corp.,
+Fangjun Kuang, Apache-2.0 (see `licenses/Pathumma-exporter-Apache-2.0.txt`).
 
 ## Speech runtime
 
@@ -31,4 +38,4 @@ The unchanged model license, NVIDIA notices, and conversion README are bundled a
 
 No PyTorch, NeMo or CUDA is bundled.
 
-Typhoon, NVIDIA, Nemotron and Wispr names remain their respective owners' trademarks.
+Pathumma, NVIDIA, Nemotron and Wispr names remain their respective owners' trademarks.

@@ -1,11 +1,11 @@
 LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 
-1. Extract ALL files from LocalThEn-Basic-v1.3.1-Windows-x64.zip.
+1. Extract ALL files from LocalThEn-Basic-v1.4.0-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Click to record".
 3. Click a text field in another app, hold your shortcut, speak, then release.
 
 DEFAULT SHORTCUTS
-Right Alt  — Thai (Typhoon Nemotron 0.6B INT8)
+Right Alt  — Thai (Pathumma ASR Streaming 0.6B INT8 (Thai + mixed English))
 Right Ctrl — English (Whisper recognition + ChindaMT 0.8B cleanup)
 
 Open Settings to change each shortcut. Use a different key for each mode.
@@ -16,7 +16,7 @@ Caps Lock works normally unless you assign it to Thai or English.
 CPU inference is fixed at 2 threads; no adjustment is required.
 
 For English output from Thai speech, check "Auto translate Thai to English"
-in Settings and save. Typhoon recognizes Thai; ChindaMT translates its transcript
+in Settings and save. Pathumma recognizes Thai; ChindaMT translates its transcript
 locally. This also applies to the Thai microphone preview. The option is off
 by default and remembered. Review translations before using them.
 

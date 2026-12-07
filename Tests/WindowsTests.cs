@@ -87,7 +87,7 @@ namespace LocalThEn {
             int edits = 0, translations = 0;
             Func<string, Task<string>> edit = value => { edits++; return Task.FromResult("Hello world."); };
             Func<string, Task<string>> translate = value => { translations++; return Task.FromResult("Hello."); };
-            Check(await thai.Clean(edit) == thai.text && edits == 0, "translation off preserves Typhoon's Thai without calling ChindaMT");
+            Check(await thai.Clean(edit) == thai.text && edits == 0, "translation off preserves Pathumma's Thai without calling ChindaMT");
             Check(await thai.Clean(edit, translate) == "Hello." && translations == 1 && edits == 0, "translation on routes the Thai transcript to translation, without English cleanup");
             var mixed = new SpeechResult { segments = new[] {
                 thai.segments[0], new SpeechSegment { language = "en", text = "hello hello world" },
@@ -225,11 +225,15 @@ namespace LocalThEn {
                 }
                 Check(SpeechWorker.Quote(@"C:\model files\") == "\"C:\\model files\\\\\"", "Windows argument quoting preserves a trailing backslash");
                 Check(SpeechWorker.Quote("a\"b") == "\"a\\\"b\"", "Windows argument quoting escapes embedded quotes");
-                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "typhoon-nemotron-int8");
+                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "pathumma-streaming-int8");
                 Directory.CreateDirectory(application); Directory.CreateDirectory(model);
                 Check(!RuntimePaths.IsSpeechModel(model), "incomplete model directories are rejected");
                 foreach (string name in RuntimePaths.SpeechFiles) File.WriteAllText(Path.Combine(model, name), "fixture");
-                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find all four Typhoon model files");
+                Check(!RuntimePaths.IsSpeechModel(model), "unidentified weights are rejected");
+                File.WriteAllText(Path.Combine(model, "pathumma.json"), "{\"model_id\":\"typhoon-ai/typhoon-asr-streaming-nemotron-0.6b\"}");
+                Check(!RuntimePaths.IsSpeechModel(model), "previous Typhoon settings cannot select old weights");
+                File.WriteAllText(Path.Combine(model, "pathumma.json"), "{\"model_id\":\"nectec/Pathumma-asr-streaming-th-0.6b\"}");
+                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find Pathumma weights and identity manifest");
                 string python = Path.Combine(application, "runtime", "python", "python.exe");
                 Directory.CreateDirectory(Path.GetDirectoryName(python)); File.WriteAllText(python, "fixture");
                 Check(RuntimePaths.FindPython(application) == python, "bundled Python takes precedence over external installations");
