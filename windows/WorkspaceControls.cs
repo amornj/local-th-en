@@ -20,8 +20,12 @@ namespace LocalThEn {
                 FlatAppearance = { BorderSize = 0 }, Padding = new Padding(6, 2, 6, 2) };
         }
         internal static GraphicsPath Rounded(RectangleF rect, float radius) {
-            float d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
             var path = new GraphicsPath();
+            // Layout can temporarily shrink a control below its drawing inset.
+            // GDI+ rejects arcs with zero or negative dimensions.
+            if (rect.Width <= 0 || rect.Height <= 0) return path;
+            float d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
+            if (d <= 0) { path.AddRectangle(rect); return path; }
             path.AddArc(rect.X, rect.Y, d, d, 180, 90); path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
             path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90); path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
             path.CloseFigure(); return path;

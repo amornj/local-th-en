@@ -1,6 +1,6 @@
 LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 
-1. Extract ALL files from LocalThEn-Basic-v1.4.0-Windows-x64.zip.
+1. Extract ALL files from LocalThEn-Basic-v1.4.1-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Click to record".
 3. Click a text field in another app, hold your shortcut, speak, then release.
 

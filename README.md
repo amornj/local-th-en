@@ -1,9 +1,11 @@
 # Local TH-EN for Windows and macOS
 
-## Windows Basic v1.4.0 — Pathumma streaming
+## Windows Basic v1.4.1 — Paint error fix
 
-[Download the complete Windows x64 ZIP](https://github.com/amornj/local-th-en/releases/download/v1.4.0/LocalThEn-Basic-v1.4.0-Windows-x64.zip).
+[Download the complete Windows x64 ZIP](https://github.com/amornj/local-th-en/releases/download/v1.4.1/LocalThEn-Basic-v1.4.1-Windows-x64.zip).
 Extract the entire ZIP, quit the previous app from Tools → Quit, then open LocalThEn.exe.
+
+Fixes the "Parameter is not valid" startup/layout error and red error boxes over panels and buttons. Rounded controls now handle temporarily collapsed drawing areas safely and repaint normally when layout expands them.
 
 - Thai and mixed Thai-English speech: **NECTEC Pathumma ASR Streaming 0.6B**, CPU INT8 ONNX, 560 ms streaming chunks.
 - English mode: Whisper tiny with live previews, followed by ChindaMT 0.8B cleanup.

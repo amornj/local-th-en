@@ -1,0 +1,28 @@
+name: Windows Basic v1.4.1 paint fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-basic-v1.4.1
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and package the patched offline app
+        shell: pwsh
+        run: ./scripts/release-basic-patch.ps1
+      - name: Publish verified ZIP and checksum
+        shell: pwsh
+        run: |
+          gh release create v1.4.1 .build/release/LocalThEn-Basic-v1.4.1-Windows-x64.zip .build/release/LocalThEn-Basic-v1.4.1-Windows-x64.zip.sha256 --target "$env:GITHUB_SHA" --title 'Local TH-EN Basic v1.4.1 - Paint error fix' --notes-file windows/RELEASE-NOTES.md --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
