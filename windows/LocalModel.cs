@@ -92,9 +92,6 @@ namespace LocalThEn {
             // Only the app's dedicated backend may be started automatically.
             await Start(token).ConfigureAwait(false);
         }
-        public async Task<string> Clean(string transcript, CancellationToken token) {
-            return await Generate(transcript, BuildCleanupPrompt(transcript), token).ConfigureAwait(false);
-        }
         public async Task<string> TranslateThaiToEnglish(string transcript, CancellationToken token) {
             return await Generate(transcript, BuildThaiTranslationPrompt(transcript), token).ConfigureAwait(false);
         }
@@ -126,11 +123,6 @@ namespace LocalThEn {
             if (text.Length > Math.Max(240, transcript.Length * 4))
                 throw new InvalidOperationException("ChindaMT expanded the transcript unexpectedly. Your original words are kept for retry; no text was inserted.");
             return text;
-        }
-        internal static string BuildCleanupPrompt(string transcript) {
-            string rules = "Translate informal English speech to polished English.\nRules:\n- Remove fillers and repeated words.\n- Correct grammar, punctuation and capitalization.\n- Convert number words to digits.\n- Keep meaning and all units.\n- Return only polished English.\n\n";
-            string data = new JavaScriptSerializer().Serialize(transcript);
-            return "<|im_start|>user\n" + rules + "EN: " + data + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
         }
         internal static string BuildThaiTranslationPrompt(string transcript) {
             return BuildTranslationPrompt(transcript, false);
@@ -172,24 +164,24 @@ namespace LocalThEn {
                 var choice = choices[0];
                 string reason = choice.ContainsKey("finish_reason") ? Convert.ToString(choice["finish_reason"]) : "missing";
                 if (reason == "length")
-                    throw new OutputLimitException("ChindaMT reached its generation limit before completing cleanup. Your transcript is kept for retry; no partial text was inserted.");
+                    throw new OutputLimitException("ChindaMT reached its generation limit before completing translation. Your transcript is kept for retry; no partial text was inserted.");
                 if (reason != "stop")
-                    throw new InvalidOperationException("ChindaMT stopped cleanup unexpectedly (" + reason + "). Your transcript is kept for retry; no text was inserted.");
+                    throw new InvalidOperationException("ChindaMT stopped translation unexpectedly (" + reason + "). Your transcript is kept for retry; no text was inserted.");
                 var message = choice.ContainsKey("message") ? choice["message"] as Dictionary<string, object> : null;
                 string text = message != null && message.ContainsKey("content") ? message["content"] as string :
                     choice.ContainsKey("text") ? choice["text"] as string : null;
                 if (String.IsNullOrWhiteSpace(text)) throw new Exception();
                 if (Regex.IsMatch(text, @"<\|[^\r\n|>]+\|>|</?think>", RegexOptions.IgnoreCase))
-                    throw new InvalidOperationException("The model returned reasoning or control tokens. Retry cleanup; no text was inserted.");
+                    throw new InvalidOperationException("The model returned reasoning or control tokens. Retry translation; no text was inserted.");
                 if (text.Any(c => Char.IsControl(c) && c != '\n' && c != '\r' && c != '\t'))
                     throw new InvalidOperationException("The model returned unsupported control characters.");
                 text = text.Trim();
                 if (text.Length >= 2 && ((text[0] == '"' && text[text.Length - 1] == '"') ||
                     (text[0] == '\u201c' && text[text.Length - 1] == '\u201d'))) text = text.Substring(1, text.Length - 2).Trim();
-                if (text.Length == 0) throw new InvalidOperationException("The model returned empty text. Retry cleanup.");
+                if (text.Length == 0) throw new InvalidOperationException("The model returned empty text. Retry translation.");
                 return text;
             } catch (InvalidOperationException) { throw; }
-            catch (Exception) { throw new InvalidOperationException("The model returned no usable cleaned text. Retry cleanup."); }
+            catch (Exception) { throw new InvalidOperationException("The model returned no usable translated text. Retry translation."); }
         }
         public async Task Start(CancellationToken token) {
             token.ThrowIfCancellationRequested();

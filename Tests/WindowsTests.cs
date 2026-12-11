@@ -60,7 +60,6 @@ namespace LocalThEn {
             }
             string prompt = LocalModel.BuildEnglishTranslationPrompt("Good morning");
             Check(prompt.Contains("Translate English to Thai") && prompt.Contains("Good morning") && prompt.Contains("</think>"), "Chinda English to Thai uses explicit non-thinking prompt");
-            Check(LocalModel.BuildCleanupPrompt("um hello").Contains("Return only polished English"), "English cleanup explicitly remains English");
         }
         private static void CheckDestinationWorker() {
             int caller = Thread.CurrentThread.ManagedThreadId;
@@ -81,37 +80,45 @@ namespace LocalThEn {
             }
         }
         private static async Task CheckTranslation() {
-            var thai = new SpeechResult { text = "สวัสดีครับ", language = "th", segments = new[] {
-                new SpeechSegment { language = "th", text = "สวัสดีครับ" }
-            }};
-            int edits = 0, translations = 0;
-            Func<string, Task<string>> edit = value => { edits++; return Task.FromResult("Hello world."); };
-            Func<string, Task<string>> translate = value => { translations++; return Task.FromResult("Hello."); };
-            Check(await thai.Clean(edit) == thai.text && edits == 0, "translation off preserves OpenThai's Thai without calling ChindaMT");
-            Check(await thai.Clean(edit, translate) == "Hello." && translations == 1 && edits == 0, "translation on routes the Thai transcript to translation, without English cleanup");
-            var mixed = new SpeechResult { segments = new[] {
-                thai.segments[0], new SpeechSegment { language = "en", text = "hello hello world" },
-                new SpeechSegment { language = "th", text = " " }
-            }};
-            Check(await mixed.Clean(edit, translate) == "Hello. Hello world." && translations == 2 && edits == 1, "translation preserves segment order, keeps English cleanup and skips empty spans");
-            var silence = new SpeechResult { text = "", language = "th", segments = new SpeechSegment[0] };
-            Check(await silence.Clean(edit, translate) == "" && translations == 2, "silence does not invoke translation");
+            const string rawEnglish = "um hello hello world, twenty five widgets.\nKeep this line.";
+            foreach (string language in new[] { "th", "en" }) {
+                string source = language == "en" ? rawEnglish : "สวัสดีครับ hello hello world";
+                var note = new NoteDocument(language, source);
+                int translations = 0;
+                Func<string, string, Task<string>> translate = (text, lang) => {
+                    translations++;
+                    Check(text == source && lang == language, "translation receives the unchanged transcript and its source language");
+                    return Task.FromResult("translated");
+                };
+                await note.Show(false, translate);
+                Check(note.Text == source && translations == 0, "Transcript preserves fillers, repetition, numbers and whitespace without calling ChindaMT: " + language);
+                await note.Show(true, translate);
+                Check(note.Text == "translated" && translations == 1, "only Translation invokes ChindaMT: " + language);
+                await note.Show(false, translate);
+                Check(note.Text == source && translations == 1, "switching back restores the raw transcript: " + language);
+                await note.Show(true, translate);
+                Check(translations == 1, "cached translation avoids another model request: " + language);
+            }
+            var silence = new NoteDocument("en", "");
+            await silence.Show(true, (text, lang) => { throw new Exception("Silence must not invoke translation."); });
+            Check(silence.Text == "" && !silence.Translated, "silence does not invoke translation");
+            var failedNote = new NoteDocument("en", rawEnglish);
             bool failed = false;
-            try { await thai.Clean(edit, value => { throw new InvalidOperationException("translation failed"); }); }
+            try { await failedNote.Show(true, (text, lang) => { throw new InvalidOperationException("translation failed"); }); }
             catch (InvalidOperationException) { failed = true; }
-            Check(failed && thai.text == "สวัสดีครับ", "failed translation keeps the source transcript and returns no completed text");
+            Check(failed && !failedNote.Translated && failedNote.Text == rawEnglish, "failed translation keeps raw Whisper text and returns no completed translation");
 
             const string completed = "{\"choices\":[{\"finish_reason\":\"stop\",\"text\":\"Hello.\"}]}";
             const string truncated = "{\"choices\":[{\"finish_reason\":\"length\",\"text\":\"partial\"}]}";
             var handler = new CompletionHandler(truncated, completed, completed);
             using (var model = new LocalModel(new Settings(), handler)) {
-                Check(await model.TranslateThaiToEnglish(thai.text, CancellationToken.None) == "Hello.", "ChindaMT translation retries truncated output and returns only the completed English result");
+                Check(await model.TranslateThaiToEnglish("สวัสดีครับ", CancellationToken.None) == "Hello.", "ChindaMT translation retries truncated output and returns only the completed English result");
                 Check(handler.Requests.Count == 2 && Convert.ToInt32(handler.Requests[1]["max_tokens"]) > Convert.ToInt32(handler.Requests[0]["max_tokens"]), "translation retries with a larger output budget");
                 string prompt = Convert.ToString(handler.Requests[0]["prompt"]);
-                Check(prompt.Contains("Translate Thai to English") && prompt.Contains(thai.text) && !prompt.Contains("Translate informal English speech to polished English"), "Thai uses the translation prompt at the existing local ChindaMT endpoint");
+                Check(prompt.Contains("Translate Thai to English") && prompt.Contains("สวัสดีครับ"), "Thai uses the translation prompt at the existing local ChindaMT endpoint");
                 Check(Convert.ToString(handler.Requests[1]["prompt"]) == prompt, "translation retry preserves its task and original transcript");
-                await model.Clean("hello", CancellationToken.None);
-                Check(Convert.ToString(handler.Requests[2]["prompt"]).Contains("Translate informal English speech to polished English"), "English still uses the editing prompt after a translation");
+                await model.TranslateEnglishToThai(rawEnglish, CancellationToken.None);
+                Check(Convert.ToString(handler.Requests[2]["prompt"]).Contains("Translate English to Thai") && Convert.ToString(handler.Requests[2]["prompt"]).Contains("um hello hello world"), "English translation uses raw Whisper text without a cleanup request");
                 bool emptyRejected = false;
                 try { await model.TranslateThaiToEnglish(" ", CancellationToken.None); }
                 catch (InvalidOperationException) { emptyRejected = true; }
@@ -119,7 +126,7 @@ namespace LocalThEn {
             }
             using (var model = new LocalModel(new Settings(), new CompletionHandler(truncated, truncated))) {
                 bool rejected = false;
-                try { await model.TranslateThaiToEnglish(thai.text, CancellationToken.None); }
+                try { await model.TranslateThaiToEnglish("สวัสดีครับ", CancellationToken.None); }
                 catch (InvalidOperationException) { rejected = true; }
                 Check(rejected, "translation that remains truncated is never returned for copying or insertion");
             }
@@ -246,18 +253,6 @@ namespace LocalThEn {
                 roundtrip.EnglishHotkey = roundtrip.ThaiHotkey; roundtrip.Normalize();
                 Check(roundtrip.ThaiHotkey == 0xA5 && roundtrip.EnglishHotkey == 0xA3, "corrupt stored shortcuts recover to valid defaults");
                 Check(Settings.CleanupApiBase == "http://127.0.0.1:18394/v1", "ChindaMT uses a separate local port from Local Wispr");
-                var routed = new SpeechResult { segments = new[] {
-                    new SpeechSegment { language = "th", text = "สวัสดีครับ" },
-                    new SpeechSegment { language = "en", text = "hello hello world" },
-                    new SpeechSegment { language = "th", text = "ขอบคุณครับ" }
-                }};
-                int cleanCalls = 0;
-                string cleaned = routed.Clean(value => { cleanCalls++; return System.Threading.Tasks.Task.FromResult("Hello world."); }).GetAwaiter().GetResult();
-                Check(cleanCalls == 1 && cleaned == "สวัสดีครับ Hello world. ขอบคุณครับ", "mixed cleanup preserves Thai and edits only English in speech order");
-                bool cleanupFailed = false;
-                try { routed.Clean(value => { throw new InvalidOperationException("fixture failure"); }).GetAwaiter().GetResult(); }
-                catch (InvalidOperationException) { cleanupFailed = true; }
-                Check(cleanupFailed, "failed English cleanup never returns a partially cleaned result");
                 var json = new System.Web.Script.Serialization.JavaScriptSerializer();
                 var completion = json.Deserialize<System.Collections.Generic.Dictionary<string, object>>("{\"choices\":[{\"finish_reason\":\"stop\",\"text\":\"\\\"Hello world.\\\"\"}]}");
                 Check(LocalModel.ParseCompletion(completion) == "Hello world.", "ChindaMT wrapper quotes are removed before insertion");

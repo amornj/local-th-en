@@ -1,12 +1,12 @@
 LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 
-1. Extract ALL files from LocalThEn-Basic-v1.5.0-Windows-x64.zip.
+1. Extract ALL files from LocalThEn-Basic-v1.5.1-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Click to record".
 3. Click a text field in another app, hold your shortcut, speak, then release.
 
 DEFAULT SHORTCUTS
 Right Alt  — Thai (OpenThai 2.1 ASR Streaming INT8, th-mix (Thai + mixed English))
-Right Ctrl — English (Whisper recognition + ChindaMT 0.8B cleanup)
+Right Ctrl — English (raw Whisper transcript; no ChindaMT cleanup)
 
 Open Settings to change each shortcut. Use a different key for each mode.
 Save applies your shortcuts immediately and remembers them at the next launch.
@@ -27,10 +27,10 @@ Models load at startup and stay in memory while paused or in the tray.
 Keep the entire extracted folder together; do not move just the EXE.
 
 The microphone button makes an in-app preview.
-Completed, cleaned text is copied to the clipboard by default.
+Completed text is copied to the clipboard by default.
 Settings can turn copying off; existing saved preferences are retained.
 The tray is yellow while recording. It flashes green for 0.5 seconds as soon as
-the completed, cleaned text is ready. Green means text has been generated.
+the completed text is ready. Green means text has been generated.
 If you do not see the text in your app, press Ctrl+V. In Word for the web,
 click the document body in Editing mode before pasting.
 Copy text also copies the result manually.
@@ -45,7 +45,10 @@ Project and downloads: https://github.com/amornj/local-th-en
 
 NEW WORKSPACE
 Choose Speak Thai or Speak English, then Transcript or Translation.
-English displays live raw Whisper text while recording; after release ChindaMT cleans the full transcript.
+English displays live raw Whisper text while recording; after release the final
+Whisper transcript is used directly, including its fillers and repeated words.
+ChindaMT runs only in Translation mode (Thai to English or English to Thai).
+Translation completion checks and retries still protect copying and insertion.
 Switch between transcript and cached translation without re-recording.
 Use Add to scratchpad to collect notes at the cursor. Save both editors as UTF-8 text.
 All inference is CPU-only.

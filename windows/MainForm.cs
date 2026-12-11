@@ -340,13 +340,6 @@ namespace LocalThEn {
                 if (exiting) return;
                 note = new NoteDocument(recordingMode == DictationMode.Thai ? "th" : "en", result.text);
                 SetOutput(note.Text);
-                if (recordingMode == DictationMode.English && !String.IsNullOrWhiteSpace(note.Text)) {
-                    status.Text = "Cleaning with ChindaMT…";
-                    outputLabel.Text = "Whisper transcript · Cleaning…";
-                    string clean = await result.Clean(s => cleanup.Clean(s, lifetime.Token));
-                    if (exiting) return;
-                    note = new NoteDocument(note.Language, clean); SetOutput(note.Text);
-                }
                 if (String.IsNullOrWhiteSpace(note.Text)) throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone.");
                 bool translating = translateRecording;
                 await note.Show(translating, Translate);
@@ -466,7 +459,7 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your text…" : loading ? "Getting ready…" : !ready ? "Setup needed" : "Click to record";
-            hint.Text = recording ? "Click stop or release your shortcut. Your final text is cleaned after recording." : busy ? "Cleaning the recording and preparing your text…" :
+            hint.Text = recording ? "Click stop or release your shortcut to finish the transcript." : busy ? (translateRecording ? "Translating your transcript…" : "Finishing speech recognition…") :
                 "Hold " + Hotkeys.Name(settings.ThaiHotkey) + " for Thai  ·  " + Hotkeys.Name(settings.EnglishHotkey) + " for English  ·  Release to insert in another app";
             if (!recording) status.Text = loading ? "Loading local models…" : busy ? "Please wait…" : !ready ? "Check setup below" :
                 (settings.AutoCopy ? "Auto-copy on" : "Auto-copy off") + "  ·  " + (settings.AutoInsert ? "Cursor insertion on" : "Cursor insertion off");

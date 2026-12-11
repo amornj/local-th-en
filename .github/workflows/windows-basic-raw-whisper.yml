@@ -1,0 +1,28 @@
+name: Windows Basic v1.5.1 raw Whisper
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows-basic-raw-whisper.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-basic-v1.5.1
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test, extract and publish complete offline app
+        shell: pwsh
+        run: ./scripts/release-raw-whisper.ps1 -Publish

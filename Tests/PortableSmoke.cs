@@ -36,14 +36,11 @@ namespace LocalThEn {
                 speech.BeginCapture(mode); speech.AddAudio(new byte[6400]);
                 if ((await speech.FinishCapture()).text != "") throw new Exception("Second capture did not reset.");
                 }
-                string edited = await cleanup.Clean("um hello hello this is a test", System.Threading.CancellationToken.None);
-                if (String.IsNullOrWhiteSpace(edited) || edited.Any(c => c >= '\u0e00' && c <= '\u0e7f') || edited.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) throw new Exception("ChindaMT English cleanup returned unexpected text: " + edited);
-                Console.WriteLine("PASS: resident ChindaMT cleanup: " + edited);
-                var thai = new SpeechResult { text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า", language = "th", segments = new[] {
-                    new SpeechSegment { language = "th", text = "พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า" }
-                }};
-                string translated = await thai.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None),
-                    s => cleanup.TranslateThaiToEnglish(s, System.Threading.CancellationToken.None));
+                var rawNote = new NoteDocument("en", "um hello hello this is a test");
+                await rawNote.Show(false, (text, language) => { throw new Exception("Transcript mode must not invoke ChindaMT."); });
+                if (rawNote.Text != "um hello hello this is a test") throw new Exception("Raw English transcript was changed.");
+                Console.WriteLine("PASS: raw English transcript bypasses ChindaMT.");
+                string translated = await cleanup.TranslateThaiToEnglish("พรุ่งนี้ฉันมีประชุมตอนเก้าโมงเช้า", System.Threading.CancellationToken.None);
                 if (String.IsNullOrWhiteSpace(translated) || translated.Any(c => c >= '\u0e00' && c <= '\u0e7f') ||
                     translated.IndexOf("meeting", StringComparison.OrdinalIgnoreCase) < 0 || translated.IndexOf("tomorrow", StringComparison.OrdinalIgnoreCase) < 0 ||
                     !(translated.Contains("9") || translated.IndexOf("nine", StringComparison.OrdinalIgnoreCase) >= 0))
@@ -56,12 +53,12 @@ namespace LocalThEn {
                 if (fixture != null) {
                     byte[] pcm = File.ReadAllBytes(fixture);
                     SpeechResult fixtureResult = await speech.Transcribe(pcm, DictationMode.English);
-                    string text = await fixtureResult.Clean(s => cleanup.Clean(s, System.Threading.CancellationToken.None));
+                    string text = fixtureResult.text;
                     Array.Clear(pcm, 0, pcm.Length);
                     if (String.IsNullOrWhiteSpace(text)) throw new Exception("Speech fixture returned no text.");
                     Console.WriteLine("FIXTURE: " + text);
                 }
-                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, ChindaMT cleanup and Thai-to-English translation.");
+                Console.WriteLine("PASS: isolated portable paths, Thai + English CPU model load (" + speech.LoadSeconds.ToString("0.00") + " s), both explicit modes, silence, streaming, repeated captures, raw Whisper output and bidirectional ChindaMT translation.");
             }
         }
     }
