@@ -11,8 +11,8 @@ try {
     $python = Join-Path $projectRoot '.venv\Scripts\python.exe'
     & $python -m pip install --only-binary=:all: --no-deps -r windows\requirements.txt
     if ($LASTEXITCODE -ne 0) { throw 'CPU speech dependency installation failed.' }
-    & $python scripts\download-pathumma.py
-    if ($LASTEXITCODE -ne 0) { throw 'Pathumma model download/verification failed.' }
+    & $python scripts\download-openthai.py
+    if ($LASTEXITCODE -ne 0) { throw 'OpenThai 2.1 model download/verification failed.' }
     $assets = Join-Path $projectRoot '.build\assets'
     & $python scripts\download-lightweight-assets.py $assets
     if ($LASTEXITCODE -ne 0) { throw 'English model/runtime download failed.' }

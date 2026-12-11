@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "windows"))
 from speech_worker import Engine, CPU_THREADS
-from pathumma import normalize
+from openthai import normalize
 from thai_numbers import normalize_numbers
 
 

@@ -21,6 +21,10 @@ namespace LocalThEn {
         private readonly Label headline, hint, status, error, detail, outputLabel, emptyState, modelStatus;
         private readonly RichTextBox output;
         private readonly ScratchpadEditor scratchpad;
+        private readonly TableLayoutPanel workspace, scratchLayout;
+        private readonly SurfacePanel scratchPanel;
+        private readonly Button scratchToggle;
+        private bool scratchExpanded;
         private readonly Label scratchEmpty, scratchCount;
         private readonly Button saveButton, pushButton, scratchSave, scratchCopy;
         private readonly SoftButton thaiButton, englishButton, transcriptButton, translationButton;
@@ -45,7 +49,8 @@ namespace LocalThEn {
         private string insertionReason;
         private int focusTick;
 
-        public MainForm(Settings settings) {
+        public MainForm(Settings settings) : this(settings, true) { }
+        internal MainForm(Settings settings, bool startServices) {
             this.settings = settings;
             cleanup = new LocalModel(settings);
             note = new NoteDocument(settings.PreviewMode, "");
@@ -82,7 +87,7 @@ namespace LocalThEn {
             transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation  → EN", "translationMode");
             transcriptButton.Click += async delegate { await SelectOutput(false); }; translationButton.Click += async delegate { await SelectOutput(true); };
             layout.Controls.Add(Segments(transcriptButton, translationButton), 0, 2);
-            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
+            workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57)); workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
             var notePanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(0, 0, 8, 0) };
             var noteLayout = EditorLayout(); notePanel.Controls.Add(noteLayout);
@@ -102,12 +107,23 @@ namespace LocalThEn {
             emptyState.Click += delegate { emptyState.Hide(); output.Focus(); };
             output.Enter += delegate { emptyState.Hide(); }; output.LostFocus += delegate { RefreshState(); };
             editorHost.Controls.Add(output); editorHost.Controls.Add(emptyState); noteLayout.Controls.Add(editorHost, 0, 2);
-            pushButton = Theme.Button("Add to scratchpad  →"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
+            pushButton = Theme.Button("Add to scratchpad  →   Shift+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
             pushButton.ForeColor = Theme.Accent; pushButton.Click += delegate { PushToScratchpad(); }; noteLayout.Controls.Add(pushButton, 0, 3);
             workspace.Controls.Add(notePanel, 0, 0);
-            var scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
-            var scratchLayout = EditorLayout(); scratchPanel.Controls.Add(scratchLayout);
-            scratchLayout.Controls.Add(new Label { Text = "Scratchpad", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 0);
+            scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
+            scratchLayout = EditorLayout(); scratchPanel.Controls.Add(scratchLayout);
+            scratchToggle = Theme.Button("‹"); scratchToggle.Name = "toggleScratchpad";
+            scratchToggle.AccessibleName = "Open scratchpad"; scratchToggle.Dock = DockStyle.Top;
+            scratchToggle.MinimumSize = new Size(28, 32); scratchToggle.Size = new Size(32, 32);
+            scratchToggle.ForeColor = Theme.Muted; scratchToggle.Margin = Padding.Empty;
+            scratchToggle.Click += delegate { SetScratchpadExpanded(!scratchExpanded); };
+            var scratchHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
+            scratchHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scratchHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+            scratchHeader.Controls.Add(new Label { Text = "Scratchpad", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 0);
+            scratchHeader.Controls.Add(scratchToggle, 1, 0);
+            scratchLayout.RowStyles[0].Height = 36;
+            scratchLayout.Controls.Add(scratchHeader, 0, 0);
             var scratchTools = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty };
             scratchCopy = Theme.Button("Copy all"); scratchCopy.Width = 84; scratchCopy.Click += delegate { CopyScratchpad(); };
             scratchSave = Theme.Button("Save"); scratchSave.Width = 72; scratchSave.Click += delegate { SaveText(scratchpad.Text, "Scratchpad"); };
@@ -142,7 +158,7 @@ namespace LocalThEn {
             var menu = new ContextMenuStrip(); menu.Items.Add("Open Local TH-EN", null, delegate { Restore(); });
             toggleMenu = new ToolStripMenuItem("Pause Local TH-EN", null, delegate { SetEnabled(!enabled); }); menu.Items.Add(toggleMenu);
             menu.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
-            tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = true, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
+            tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = startServices, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
             keyboard.Configure(settings);
             keyboard.Changed += delegate(DictationMode mode, bool down) {
                 if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
@@ -158,11 +174,11 @@ namespace LocalThEn {
                     SetOutput(value);
                 });
             };
-            try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
-            timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; timer.Start();
-            Shown += async delegate { RefreshScratchpad(); await InitializeSpeech(); }; FormClosing += HandleClosing;
+            if (startServices) try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
+            timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; if (startServices) timer.Start();
+            if (startServices) Shown += async delegate { RefreshScratchpad(); await InitializeSpeech(); }; FormClosing += HandleClosing;
             output.TextChanged += delegate { if (!rendering && !busy && !recorder.Recording) note.Edit(output.Text); RefreshState(); };
-            RefreshScratchpad(); RefreshState();
+            SetScratchpadExpanded(false); RefreshScratchpad(); RefreshState();
         }
         private static SoftButton Choice(string text, string name) {
             return new SoftButton { Name = name, Text = text, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
@@ -219,10 +235,35 @@ namespace LocalThEn {
             if (busy || recorder.Recording) return;
             note = new NoteDocument(settings.PreviewMode, ""); SetOutput(""); error.Text = ""; detail.Text = ""; destination = null; output.Focus(); RefreshState();
         }
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
+            if (keyData == (Keys.Shift | Keys.Enter) && output.ContainsFocus) {
+                PushToScratchpad(); return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
+        private void SetScratchpadExpanded(bool expanded) {
+            scratchExpanded = expanded;
+            workspace.SuspendLayout(); scratchPanel.SuspendLayout();
+            scratchToggle.Parent.Controls.Remove(scratchToggle);
+            scratchLayout.Visible = expanded;
+            scratchPanel.Padding = expanded ? new Padding(18, 12, 18, 16) : new Padding(8, 12, 8, 12);
+            workspace.ColumnStyles[0].SizeType = SizeType.Percent;
+            workspace.ColumnStyles[0].Width = expanded ? 57 : 100;
+            workspace.ColumnStyles[1].SizeType = expanded ? SizeType.Percent : SizeType.Absolute;
+            workspace.ColumnStyles[1].Width = expanded ? 43 : 64 * DeviceDpi / 96f;
+            if (expanded) {
+                ((TableLayoutPanel)scratchLayout.GetControlFromPosition(0, 0)).Controls.Add(scratchToggle, 1, 0);
+            } else scratchPanel.Controls.Add(scratchToggle);
+            scratchToggle.Text = expanded ? "›" : "‹";
+            scratchToggle.AccessibleName = expanded ? "Close scratchpad" : "Open scratchpad";
+            scratchPanel.ResumeLayout(true); workspace.ResumeLayout(true);
+            if (!expanded && scratchpad.ContainsFocus) output.Focus();
+        }
         private void PushToScratchpad() {
             if (busy || recorder.Recording || String.IsNullOrWhiteSpace(output.Text)) return;
             // RichTextBox retains its selection when the note or this button has focus.
             // Inserting at the caret leaves all existing scratchpad text intact and supports Undo.
+            SetScratchpadExpanded(true);
             scratchpad.InsertNote(output.Text);
             scratchpad.Focus(); scratchpad.ScrollToCaret(); detail.Text = "Note added at the scratchpad cursor. Ctrl+Z to undo.";
         }
@@ -392,7 +433,7 @@ namespace LocalThEn {
             try {
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: Pathumma and Whisper ready on CPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: OpenThai 2.1 and Whisper ready on CPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -437,7 +478,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "Pathumma + Whisper + ChindaMT · Loading." : ready ? "Pathumma Streaming 0.6B INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
+            modelStatus.Text = loading ? "OpenThai 2.1 + Whisper + ChindaMT · Loading." : ready ? "OpenThai 2.1 Streaming · th-mix · INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             bool editable = !recording && !busy;
             output.ReadOnly = !editable;
@@ -449,7 +490,7 @@ namespace LocalThEn {
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
             string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
             translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
-            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "Pathumma live transcript · Draft") :
+            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "OpenThai 2.1 live transcript · Draft") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
             emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;

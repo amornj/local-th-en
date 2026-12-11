@@ -2,22 +2,22 @@
 
 Local TH-EN adapts the native Windows dictation application in the user's `local-wispr` project. It uses Windows/.NET Framework APIs for the window, audio input, keyboard hook and Unicode insertion.
 
-## Pathumma ASR Streaming 0.6B
+## OpenThai 2.1 ASR Streaming
 
-Thai-English adaptation: NECTEC, Pattara Tipaksorn and Siwakorn Kaewwichai.
-Source: https://huggingface.co/nectec/Pathumma-asr-streaming-th-0.6b
-Base: NVIDIA Nemotron Speech Streaming EN 0.6B.
-Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
-License: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
-Trustworthy AI terms: https://www.nvidia.com/en-us/agreements/trustworthy-ai/terms/
+Developed by iApp, launched with AIEAT. Based on NVIDIA Nemotron 3.5 ASR Streaming 0.6B.
+Source: https://huggingface.co/iapp/OpenThai2.1-ASR-Streaming-20261202
+OpenThai Community License 1.1. See `models/openthai-2.1-streaming-int8/LICENSE`.
+The original NOTICE, OpenMDW-1.1 license and NVIDIA model notices are preserved alongside it.
+Free for personal use, teaching, research and testing; commercial/operational use above
+the license's USD 10 million group revenue or institutional budget threshold needs an iApp Enterprise License.
 
-Local TH-EN exports the pinned NeMo checkpoint to streaming ONNX and dynamically
-quantizes weights to INT8 for CPU inference at a 560 ms chunk size. It does not
-retrain the weights. The original model card, license agreement, attribution,
-source checkpoint SHA-256 and hashes of the converted files are included in
-`models/pathumma-streaming-int8`. This is not an official NVIDIA or NECTEC release.
-The exporter is adapted from k2-fsa/sherpa-onnx, copyright 2026 Xiaomi Corp.,
-Fangjun Kuang, Apache-2.0 (see `licenses/Pathumma-exporter-Apache-2.0.txt`).
+Local TH-EN changes: NeMo checkpoint converted to cache-aware streaming ONNX INT8,
+560 ms chunks, th-mix prompt, pause segmentation and common Thai repetition cleanup.
+Checkpoint revision/SHA-256 and converted-file hashes are recorded in openthai.json.
+Not endorsed by iApp, AIEAT or NVIDIA.
+
+Prompted streaming export helpers adapted from k2-fsa/sherpa-onnx,
+copyright 2026 Julian Pscheid, Apache-2.0; see `licenses/OpenThai-exporter-Apache-2.0.txt`.
 
 ## Speech runtime
 
@@ -38,4 +38,4 @@ Fangjun Kuang, Apache-2.0 (see `licenses/Pathumma-exporter-Apache-2.0.txt`).
 
 No PyTorch, NeMo or CUDA is bundled.
 
-Pathumma, NVIDIA, Nemotron and Wispr names remain their respective owners' trademarks.
+OpenThai, iApp, NVIDIA, Nemotron and Wispr names remain their respective owners' trademarks.

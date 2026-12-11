@@ -17,7 +17,7 @@ namespace LocalThEn {
             foreach (var segment in segments) {
                 if (String.IsNullOrWhiteSpace(segment.text)) continue;
                 if (segment.language != "th" && segment.language != "en") throw new InvalidOperationException("Unsupported language in speech result.");
-                // Keep Pathumma's normalized Thai unless English translation was explicitly enabled.
+                // Keep OpenThai 2.1's normalized Thai unless English translation was explicitly enabled.
                 result.Add(segment.language == "en" ? await englishCleanup(segment.text) :
                     thaiTranslation != null ? await thaiTranslation(segment.text) : segment.text);
             }
