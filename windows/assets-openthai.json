@@ -1,6 +1,8 @@
 {
   "model_id": "iapp/OpenThai2.1-ASR-Streaming-20261202",
   "model_version": "2.1",
+  "revision": "b9952b8d557d3006dd7d7500f710845015508dd3",
+  "checkpoint_sha256": "83bb28bcc10128b6d3483e91b40ab9bfaefe4ac0e3e18f9537d5fd81e64591fe",
   "checkpoint": "openthai2.0-asr-streaming_bias-1.0.nemo",
   "directory": "openthai-2.1-streaming-int8",
   "chunk_size_ms": 560,

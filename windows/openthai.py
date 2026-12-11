@@ -63,6 +63,7 @@ class Engine:
     def _new_stream(self):
         self.stream = self.recognizer.create_stream()
         self.stream.set_option('language', 'th-mix')
+        self.segment_voice = False
 
     def start(self):
         if self.stream is not None:
@@ -73,7 +74,8 @@ class Engine:
         self.completed = []
 
     def _text(self):
-        return normalize(' '.join(self.completed + [self.recognizer.get_result(self.stream)]))
+        current = self.recognizer.get_result(self.stream) if self.segment_voice else ''
+        return normalize(' '.join(self.completed + [current]))
 
     def feed(self, pcm):
         if self.stream is None:
@@ -88,13 +90,15 @@ class Engine:
             # the microphone/worker transport packet size.
             for offset in range(0, len(audio), 1600):
                 frame = audio[offset:offset + 1600]
-                self.voice |= float(self.np.sqrt(self.np.mean(frame * frame))) >= 0.003
+                voiced = float(self.np.sqrt(self.np.mean(frame * frame))) >= 0.003
+                self.voice |= voiced
+                self.segment_voice |= voiced
                 self.stream.accept_waveform(RATE, frame)
                 self.decode()
                 if self.recognizer.is_endpoint(self.stream):
                     self._flush()
                     part = normalize(self.recognizer.get_result(self.stream))
-                    if self.voice and part:
+                    if self.segment_voice and part:
                         self.completed.append(part)
                     self._new_stream()
             return self._text() if self.voice else ''

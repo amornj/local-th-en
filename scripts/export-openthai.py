@@ -30,7 +30,10 @@ def main(output):
     revision = HfApi().model_info(lock['model_id'], revision=lock.get('revision', 'main')).sha
     lock['revision'] = revision
     checkpoint = hf_hub_download(lock['model_id'], lock['checkpoint'], revision=revision)
-    lock['checkpoint_sha256'] = digest(checkpoint)
+    checkpoint_hash = digest(checkpoint)
+    if lock.get('checkpoint_sha256') and checkpoint_hash != lock['checkpoint_sha256']:
+        raise ValueError('Pinned OpenThai checkpoint checksum mismatch')
+    lock['checkpoint_sha256'] = checkpoint_hash
     model = nemo_asr.models.ASRModel.restore_from(checkpoint, map_location=torch.device('cpu')).eval()
     model.encoder.set_default_att_context_size([56, 6])
     prompts = _normalize_prompt_dictionary(model.cfg.model_defaults.prompt_dictionary)
