@@ -64,13 +64,13 @@ The build compiles a pinned, static CPU llama.cpp engine capable of running Chin
 
 ## Build Windows Basic
 
-`scripts/setup.ps1` installs the CPU speech wheels and downloads Pathumma, Whisper,
+`scripts/setup.ps1` installs the CPU speech wheels and downloads OpenThai 2.1, Whisper,
 ChindaMT and llama.cpp. `scripts/build-windows.ps1 -Test` builds the native app and
 runs its checks. `scripts/package-windows.ps1` assembles the private runtime and
 copies only the three approved model directories before verifying the portable ZIP.
 
-Model provenance and conversion parameters are pinned in `windows/assets-pathumma.json`.
-The converted model carries `pathumma.json` with source revision, checkpoint SHA-256,
+Model provenance and conversion parameters are pinned in `windows/assets-openthai.json`.
+The converted model carries `openthai.json` with source revision, checkpoint SHA-256,
 export tool versions and every weight/token hash. The worker checks these before loading.
 The Windows release workflow reproduces the conversion from the original checkpoint;
 PyTorch and NeMo are excluded from the end-user download.
@@ -80,4 +80,4 @@ shortcut behavior; closing the window keeps the app in the tray. Use Tools → Q
 The Thai button also handles English terms mixed into Thai speech. English mode remains
 Whisper. Review transcripts and translations for names, numbers and meaning.
 
-This is an independent app, unaffiliated with NECTEC, NVIDIA, ChindaMT or Wispr Flow.
+This is an independent app, unaffiliated with iApp, AIEAT, NVIDIA, ChindaMT or Wispr Flow.

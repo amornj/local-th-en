@@ -1,11 +1,11 @@
 LOCAL TH-EN — WINDOWS OFFLINE DICTATION
 
-1. Extract ALL files from LocalThEn-Basic-v1.4.1-Windows-x64.zip.
+1. Extract ALL files from LocalThEn-Basic-v1.5.0-Windows-x64.zip.
 2. Open LocalThEn.exe and wait for "Click to record".
 3. Click a text field in another app, hold your shortcut, speak, then release.
 
 DEFAULT SHORTCUTS
-Right Alt  — Thai (OpenThai 2.1 ASR Streaming 0.6B INT8 (Thai + mixed English))
+Right Alt  — Thai (OpenThai 2.1 ASR Streaming INT8, th-mix (Thai + mixed English))
 Right Ctrl — English (Whisper recognition + ChindaMT 0.8B cleanup)
 
 Open Settings to change each shortcut. Use a different key for each mode.
@@ -51,3 +51,7 @@ Use Add to scratchpad to collect notes at the cursor. Save both editors as UTF-8
 All inference is CPU-only.
 
 English automatic insertion appends one trailing space, including translated English. Thai output and the note editor remain unchanged.
+
+Shift+Enter in the main note adds it to the scratchpad and opens the panel.
+The scratchpad starts collapsed. Its chevron opens/closes it without clearing text.
+OpenThai model licensing: see THIRD-PARTY-NOTICES.md and models/openthai-2.1-streaming-int8/LICENSE.
