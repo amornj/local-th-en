@@ -22,7 +22,7 @@ OpenThai's th-mix improves Latin-script English recognition but cannot guarantee
 
 Validation gates: native UI/keyboard/model-discovery checks, text and speech unit tests, real Thai/English recordings, incremental mixed-script streaming, protocol recovery, portable models/cleanup/translation, and extracted ZIP verification. Live microphone quality and cross-app insertion still need a check on the target PC.
 
-Source builds: `scripts/setup.ps1` downloads the verified OpenThai INT8 asset from v1.5.0. Reproduce the model conversion with `scripts/export-openthai.py` and the dependencies in `.github/workflows/windows-openthai.yml`. NeMo/PyTorch are build dependencies only.
+Source builds: `scripts/setup.ps1` downloads the verified OpenThai INT8 asset from v1.5.0. Reproduce the model conversion with `scripts/export-openthai.py` and the dependencies in `.github/workflows/windows-openthai-release.yml`. NeMo/PyTorch are build dependencies only.
 
 ## macOS
 
