@@ -22,6 +22,8 @@ def main(output):
     source = Path(snapshot_download(lock['model_id'], revision=lock['revision'],
         allow_patterns=['*.json', '*.safetensors', 'LICENSE*', 'NOTICE*', 'README.md']))
     config = json.loads((source / 'config.json').read_text())
+    if lock.get('checkpoint_sha256') and digest(source / 'model.safetensors') != lock['checkpoint_sha256']:
+        raise ValueError('OpenThai Offline source checkpoint checksum mismatch')
     if (config.get('model_type') != 'whisper' or config.get('num_mel_bins') != 128
             or config.get('d_model') != 1280 or config.get('decoder_layers') != 4):
         raise ValueError('Unexpected OpenThai Offline Whisper large-v3-turbo checkpoint')

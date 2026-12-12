@@ -35,7 +35,7 @@ class Engine:
         self.np = np
         self.model = WhisperModel(str(directory), device='cpu', compute_type='int8',
                                  cpu_threads=threads, local_files_only=True)
-        if self.model.feature_extractor.feature_size != 128 or not self.model.model.is_multilingual:
+        if self.model.model.n_mels != 128 or not self.model.model.is_multilingual:
             raise ValueError('Unexpected OpenThai Offline architecture')
         self.vad = get_speech_timestamps
         self.vad_options = VadOptions(min_silence_duration_ms=500, speech_pad_ms=200,

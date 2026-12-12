@@ -1,6 +1,8 @@
 {
   "model_id": "iapp/OpenThai2.1-ASR-Offline-20261212",
   "model_version": "2.1",
+  "revision": "dc71e78f9f5b7e216bae785a13dab3f11266dda7",
+  "checkpoint_sha256": "140cd6849cea900970d4e355edb45625f2e8e289378328ae46e4a3f50ad61b94",
   "architecture": "whisper-large-v3-turbo",
   "directory": "openthai-2.1-offline-int8",
   "format": "ctranslate2",

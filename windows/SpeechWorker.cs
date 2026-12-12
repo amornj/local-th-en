@@ -42,12 +42,12 @@ namespace LocalThEn {
             if (data.ContainsKey("error")) throw new InvalidOperationException(Convert.ToString(data["error"]));
             return data;
         }
-        private async Task<Dictionary<string, object>> Send(object request) {
+        private async Task<Dictionary<string, object>> Send(object request, bool offlineDecode = false) {
             Process process = worker;
             if (!Ready || process == null || process.HasExited) throw new InvalidOperationException("Reload the speech model first.");
             await process.StandardInput.WriteLineAsync(json.Serialize(request)).ConfigureAwait(false);
             await process.StandardInput.FlushAsync().ConfigureAwait(false);
-            return await Read(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
+            return await Read(TimeSpan.FromSeconds(offlineDecode ? 300 : 90)).ConfigureAwait(false);
         }
         public async Task Load(Settings settings) {
             Dispose();
@@ -105,7 +105,7 @@ namespace LocalThEn {
                             await Send(new { op = "cancel" }).ConfigureAwait(false);
                             throw new InvalidOperationException("Speech could not keep up with the microphone. Close other demanding apps and record again.");
                         }
-                        var result = await Send(new { op = "finish" }).ConfigureAwait(false);
+                        var result = await Send(new { op = "finish" }, mode == DictationMode.Thai).ConfigureAwait(false);
                         text = Result(result);
                     } catch (Exception ex) {
                         failure = ex;
@@ -152,7 +152,7 @@ namespace LocalThEn {
         }
         public async Task<SpeechResult> Transcribe(byte[] pcm, DictationMode mode) {
             lock (sync) { if (capture != null) throw new InvalidOperationException("A recording is active."); }
-            var result = await Send(new { op = "transcribe", mode = ModeName(mode), pcm = Convert.ToBase64String(pcm) }).ConfigureAwait(false);
+            var result = await Send(new { op = "transcribe", mode = ModeName(mode), pcm = Convert.ToBase64String(pcm) }, mode == DictationMode.Thai).ConfigureAwait(false);
             return Result(result);
         }
         public void Dispose() {
