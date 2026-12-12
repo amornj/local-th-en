@@ -47,7 +47,7 @@ def main():
         manifest_path.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
         framework=Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319')
         downloader=source.parent/'Download-Advance.exe'
-        subprocess.run([str(framework/'csc.exe'),'/nologo','/target:exe','/platform:x64','/optimize+','/codepage:65001','/out:'+str(downloader),'/reference:'+str(framework/'System.Net.Http.dll'),'/reference:'+str(framework/'System.Web.Extensions.dll'),'/resource:'+str(manifest_path)+',AdvanceDownloadManifest','scripts/AdvanceDownload.cs'],check=True)
+        subprocess.run([str(framework/'csc.exe'),'/nologo','/target:exe','/platform:x64','/optimize+','/codepage:65001','/out:'+str(downloader),'/reference:'+str(framework/'System.Net.Http.dll'),'/reference:'+str(framework/'System.Web.Extensions.dll'),'/resource:'+str(manifest_path)+',AdvanceDownloadManifest',str(Path(__file__).resolve().parent/'AdvanceDownload.cs')],check=True)
         with zipfile.ZipFile(output/'Get-Advance-v2.2.0.zip','w',zipfile.ZIP_DEFLATED) as z:
             z.write(downloader,downloader.name)
             z.writestr('START-HERE.txt','Extract this downloader ZIP, run Download-Advance.exe to download and verify the parts, then extract the resulting complete application ZIP. Requires NVIDIA GPU with current driver. Thai: OpenThai 2.1 Offline; English: raw Whisper tiny; translation: ChindaMT GPU. Shift+Enter adds the main note to scratchpad from either editor.\n')

@@ -36,6 +36,8 @@ def emit(value):
 
 class Engine:
     def __init__(self, thai_directory, english_directory):
+        from gpu_runtime import prepare_gpu_runtime
+        prepare_gpu_runtime()
         import numpy as np
         from faster_whisper import WhisperModel
         from faster_whisper.vad import get_speech_timestamps, VadOptions, get_vad_model

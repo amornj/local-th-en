@@ -29,12 +29,12 @@ def verify_model(directory):
 
 class Engine:
     def __init__(self, directory, threads):
+        from gpu_runtime import prepare_gpu_runtime
+        prepare_gpu_runtime()
         import numpy as np
         from faster_whisper import WhisperModel
         from faster_whisper.vad import get_speech_timestamps, VadOptions, get_vad_model
         self.np = np
-        from gpu_runtime import prepare_gpu_runtime
-        prepare_gpu_runtime()
         self.model = WhisperModel(str(directory), device='cuda', device_index=0, compute_type='int8_float16',
                                  cpu_threads=threads, local_files_only=True)
         if self.model.model.device != 'cuda' or self.model.model.compute_type != 'int8_float16':
