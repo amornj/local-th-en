@@ -7,6 +7,11 @@ import time
 import wave
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'windows'))
+# Prefer the distributed GPU engine and its private CUDA libraries when the
+# model path points into a complete portable application.
+if len(sys.argv) > 1:
+    app = Path(sys.argv[1]).resolve().parents[1]
+    if (app/'openthai_offline.py').is_file(): sys.path.insert(0,str(app))
 from openthai_offline import Engine, verify_model
 
 

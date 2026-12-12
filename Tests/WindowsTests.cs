@@ -82,7 +82,7 @@ namespace LocalThEn {
         private static async Task CheckTranslation() {
             const string rawEnglish = "um hello hello world, twenty five widgets.\nKeep this line.";
             foreach (string language in new[] { "th", "en" }) {
-                string source = language == "en" ? rawEnglish : "à¸ªà¸§à¸±à¸ªà¸”à¸µà¸„à¸£à¸±à¸š hello hello world";
+                string source = language == "en" ? rawEnglish : "สวัสดีครับ hello hello world";
                 var note = new NoteDocument(language, source);
                 int translations = 0;
                 Func<string, string, Task<string>> translate = (text, lang) => {
@@ -112,10 +112,10 @@ namespace LocalThEn {
             const string truncated = "{\"choices\":[{\"finish_reason\":\"length\",\"text\":\"partial\"}]}";
             var handler = new CompletionHandler(truncated, completed, completed);
             using (var model = new LocalModel(new Settings(), handler)) {
-                Check(await model.TranslateThaiToEnglish("à¸ªà¸§à¸±à¸ªà¸”à¸µà¸„à¸£à¸±à¸š", CancellationToken.None) == "Hello.", "ChindaMT translation retries truncated output and returns only the completed English result");
+                Check(await model.TranslateThaiToEnglish("สวัสดีครับ", CancellationToken.None) == "Hello.", "ChindaMT translation retries truncated output and returns only the completed English result");
                 Check(handler.Requests.Count == 2 && Convert.ToInt32(handler.Requests[1]["max_tokens"]) > Convert.ToInt32(handler.Requests[0]["max_tokens"]), "translation retries with a larger output budget");
                 string prompt = Convert.ToString(handler.Requests[0]["prompt"]);
-                Check(prompt.Contains("Translate Thai to English") && prompt.Contains("à¸ªà¸§à¸±à¸ªà¸”à¸µà¸„à¸£à¸±à¸š"), "Thai uses the translation prompt at the existing local ChindaMT endpoint");
+                Check(prompt.Contains("Translate Thai to English") && prompt.Contains("สวัสดีครับ"), "Thai uses the translation prompt at the existing local ChindaMT endpoint");
                 Check(Convert.ToString(handler.Requests[1]["prompt"]) == prompt, "translation retry preserves its task and original transcript");
                 await model.TranslateEnglishToThai(rawEnglish, CancellationToken.None);
                 Check(Convert.ToString(handler.Requests[2]["prompt"]).Contains("Translate English to Thai") && Convert.ToString(handler.Requests[2]["prompt"]).Contains("um hello hello world"), "English translation uses raw Whisper text without a cleanup request");
@@ -126,7 +126,7 @@ namespace LocalThEn {
             }
             using (var model = new LocalModel(new Settings(), new CompletionHandler(truncated, truncated))) {
                 bool rejected = false;
-                try { await model.TranslateThaiToEnglish("à¸ªà¸§à¸±à¸ªà¸”à¸µà¸„à¸£à¸±à¸š", CancellationToken.None); }
+                try { await model.TranslateThaiToEnglish("สวัสดีครับ", CancellationToken.None); }
                 catch (InvalidOperationException) { rejected = true; }
                 Check(rejected, "translation that remains truncated is never returned for copying or insertion");
             }
@@ -323,7 +323,7 @@ namespace LocalThEn {
                     Check(TextInsertion.CaptureForRecording(() => { throw unavailable; }, out insertionWarning) == null && insertionWarning.Contains("Recording continues"), "destination failure allows recording and prevents automatic insertion: " + unavailable.GetType().Name);
                 }
 
-                string text = "à¸ªà¸§à¸±à¸ªà¸”à¸µà¸„à¸£à¸±à¸š hello ðŸ©º"; var events = Native.UnicodeEvents(text);
+                string text = "สวัสดีครับ hello 🩺"; var events = Native.UnicodeEvents(text);
                 Check(events.Length == text.Length * 2 && new string(events.Where((e, i) => i % 2 == 0).Select(e => (char)e.data.keyboard.scan).ToArray()) == text, "Thai and surrogate pairs survive Unicode typing");
                 Check(events.All(e => e.type == 1 && e.data.keyboard.key == 0 && (e.data.keyboard.flags == 4 || e.data.keyboard.flags == 6)), "typing emits only Unicode down/up events");
                 Check(Marshal.SizeOf(typeof(Native.Input)) == (IntPtr.Size == 8 ? 40 : 28), "SendInput structure matches the native ABI");
