@@ -58,7 +58,7 @@ namespace LocalThEn {
             using (request)
             using (var response = await client.SendAsync(request, token).ConfigureAwait(false)) {
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
-                    throw new InvalidOperationException("The dedicated Chinda server rejected the request. Restart Advance.");
+                    throw new InvalidOperationException("The local API needs a valid key. Enter its key in Settings, or start the dedicated ChindaMT server.");
                 if (!response.IsSuccessStatusCode)
                     throw new InvalidOperationException("The local model returned HTTP " + (int)response.StatusCode + ". Check the endpoint and loaded model.");
                 var result = json.DeserializeObject(await response.Content.ReadAsStringAsync().ConfigureAwait(false)) as Dictionary<string, object>;
@@ -75,7 +75,7 @@ namespace LocalThEn {
         public async Task Check(CancellationToken token) {
             string[] ids = await Models(token).ConfigureAwait(false);
             if (!ids.Contains(settings.ModelId))
-                throw new InvalidOperationException("The running server is not Advance's ChindaMT 0.8B model. Restart Advance from the complete folder.");
+                throw new InvalidOperationException("The running server is not the Local TH-EN ChindaMT 0.8B model. Quit its previous instance and reopen the complete ZIP's app.");
         }
         public async Task EnsureReady(CancellationToken token) {
             token.ThrowIfCancellationRequested();
@@ -91,19 +91,15 @@ namespace LocalThEn {
 
             Uri endpoint = ValidateBase(settings.ApiBase);
             if (endpoint != ValidateBase(Settings.CleanupApiBase) || settings.ModelId != Settings.CleanupModelId)
-                throw new InvalidOperationException("The dedicated Chinda server is unavailable. Choose Retry setup.");
+                throw new InvalidOperationException("Your local ChindaMT server is unavailable. Check its address in Settings, then choose Retry setup.");
             // Only the app's dedicated backend may be started automatically.
             await Start(token).ConfigureAwait(false);
         }
         public async Task<string> TranslateThaiToEnglish(string transcript, CancellationToken token) {
-            string text = await Generate(transcript, BuildThaiTranslationPrompt(transcript), token).ConfigureAwait(false);
-            if (Regex.IsMatch(text, @"[\u0e00-\u0e7f]")) throw new InvalidOperationException("Translation still contains Thai. Your source text is kept; no text was inserted.");
-            return text;
+            return await Generate(transcript, BuildThaiTranslationPrompt(transcript), token).ConfigureAwait(false);
         }
         public async Task<string> TranslateEnglishToThai(string transcript, CancellationToken token) {
-            string text = await Generate(transcript, BuildEnglishTranslationPrompt(transcript), token).ConfigureAwait(false);
-            if (!Regex.IsMatch(text, @"[\u0e00-\u0e7f]")) throw new InvalidOperationException("Translation returned no Thai. Your source text is kept; no text was inserted.");
-            return text;
+            return await Generate(transcript, BuildEnglishTranslationPrompt(transcript), token).ConfigureAwait(false);
         }
         private async Task<string> Generate(string transcript, string prompt, CancellationToken token) {
             if (String.IsNullOrWhiteSpace(transcript)) throw new InvalidOperationException("No speech was detected.");
@@ -118,7 +114,7 @@ namespace LocalThEn {
                 { "top_k", 20 }, { "min_p", 0.0 },
                 { "enable_tools", false }, { "tool_choice", "none" },
                 // Use the model's own prompt protocol, avoiding the server's chat parser.
-                // Chinda's Qwen3.5 template with thinking explicitly closed.
+                // ChindaMT uses Qwen3.5 ChatML with thinking explicitly closed.
                 { "prompt", prompt }, { "ignore_eos", false },
                 { "stop", new[] { "<|im_end|>", "<|endoftext|>", "<|im_start|>" } },
                 { "max_tokens", budget },
@@ -128,7 +124,7 @@ namespace LocalThEn {
             LastResponseInfo = ResponseInfo(response);
             string text = ParseCompletion(response);
             if (text.Length > Math.Max(240, transcript.Length * 4))
-                throw new InvalidOperationException("Chinda expanded the transcript unexpectedly. Your source text is kept; no text was inserted.");
+                throw new InvalidOperationException("ChindaMT expanded the transcript unexpectedly. Your original words are kept for retry; no text was inserted.");
             return text;
         }
         internal static string BuildThaiTranslationPrompt(string transcript) {
@@ -171,24 +167,24 @@ namespace LocalThEn {
                 var choice = choices[0];
                 string reason = choice.ContainsKey("finish_reason") ? Convert.ToString(choice["finish_reason"]) : "missing";
                 if (reason == "length")
-                    throw new OutputLimitException("Chinda reached its output limit. Your source text is kept; no partial translation was inserted.");
+                    throw new OutputLimitException("ChindaMT reached its generation limit before completing translation. Your transcript is kept for retry; no partial text was inserted.");
                 if (reason != "stop")
-                    throw new InvalidOperationException("Chinda stopped translation unexpectedly (" + reason + "). Your source text is kept; no text was inserted.");
+                    throw new InvalidOperationException("ChindaMT stopped translation unexpectedly (" + reason + "). Your transcript is kept for retry; no text was inserted.");
                 var message = choice.ContainsKey("message") ? choice["message"] as Dictionary<string, object> : null;
                 string text = message != null && message.ContainsKey("content") ? message["content"] as string :
                     choice.ContainsKey("text") ? choice["text"] as string : null;
                 if (String.IsNullOrWhiteSpace(text)) throw new Exception();
                 if (Regex.IsMatch(text, @"<\|[^\r\n|>]+\|>|</?think>", RegexOptions.IgnoreCase))
-                    throw new InvalidOperationException("The model returned reasoning or control tokens. Retry cleanup; no text was inserted.");
+                    throw new InvalidOperationException("The model returned reasoning or control tokens. Retry translation; no text was inserted.");
                 if (text.Any(c => Char.IsControl(c) && c != '\n' && c != '\r' && c != '\t'))
                     throw new InvalidOperationException("The model returned unsupported control characters.");
                 text = text.Trim();
                 if (text.Length >= 2 && ((text[0] == '"' && text[text.Length - 1] == '"') ||
                     (text[0] == '\u201c' && text[text.Length - 1] == '\u201d'))) text = text.Substring(1, text.Length - 2).Trim();
-                if (text.Length == 0) throw new InvalidOperationException("The model returned empty text. Retry cleanup.");
+                if (text.Length == 0) throw new InvalidOperationException("The model returned empty text. Retry translation.");
                 return text;
             } catch (InvalidOperationException) { throw; }
-            catch (Exception) { throw new InvalidOperationException("The model returned no usable cleaned text. Retry cleanup."); }
+            catch (Exception) { throw new InvalidOperationException("The model returned no usable translated text. Retry translation."); }
         }
         public async Task Start(CancellationToken token) {
             token.ThrowIfCancellationRequested();

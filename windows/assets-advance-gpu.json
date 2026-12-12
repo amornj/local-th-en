@@ -1,0 +1,6 @@
+{
+  "repository": "ggml-org/llama.cpp",
+  "tag": "b12948",
+  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12948/llama-b12948-bin-win-vulkan-x64.zip",
+  "sha256": "71b68fe81739eea23b990c4a83661e83a346f9e2fbc5aa03551632fc51a0ae71"
+}

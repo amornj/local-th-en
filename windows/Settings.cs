@@ -53,9 +53,9 @@ namespace LocalThEn {
             ModelPath = RuntimePaths.Resolve(ModelPath, directory);
             if (!File.Exists(PythonPath)) PythonPath = RuntimePaths.FindPython(directory);
             if (!RuntimePaths.IsSpeechModel(SpeechModelPath)) SpeechModelPath = RuntimePaths.FindSpeechModel(directory);
-            if (!RuntimePaths.IsEnglishModel(EnglishModelPath)) EnglishModelPath = RuntimePaths.FindAsset(directory, "models/bark-clean", true);
+            if (!RuntimePaths.IsEnglishModel(EnglishModelPath)) EnglishModelPath = RuntimePaths.FindAsset(directory, "models/whisper-tiny", true);
             if (!File.Exists(ServerPath)) ServerPath = RuntimePaths.FindAsset(directory, "tools/llama/llama-server.exe", false);
-            if (!File.Exists(ModelPath)) ModelPath = RuntimePaths.FindAsset(directory, "models/chinda/ChindaMT-0.8B.Q4_K_M.gguf", false);
+            if (!File.Exists(ModelPath) || !String.Equals(Path.GetFileName(ModelPath), "ChindaMT-0.8B.Q4_K_M.gguf", StringComparison.OrdinalIgnoreCase)) ModelPath = RuntimePaths.FindAsset(directory, "models/chinda/ChindaMT-0.8B.Q4_K_M.gguf", false);
         }
         public void Save() {
             Hotkeys.Validate(ThaiHotkey, EnglishHotkey);

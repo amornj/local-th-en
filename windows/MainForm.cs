@@ -21,16 +21,16 @@ namespace LocalThEn {
         private readonly Label headline, hint, status, error, detail, outputLabel, emptyState, modelStatus;
         private readonly RichTextBox output;
         private readonly ScratchpadEditor scratchpad;
+        private readonly TableLayoutPanel workspace, scratchLayout;
+        private readonly SurfacePanel scratchPanel;
+        private readonly Button scratchToggle;
+        private bool scratchExpanded;
         private readonly Label scratchEmpty, scratchCount;
         private readonly Button saveButton, pushButton, scratchSave, scratchCopy;
         private readonly SoftButton thaiButton, englishButton, transcriptButton, translationButton;
         private NoteDocument note;
         private bool rendering;
-        private string liveSource = "", lastPreviewSource = "";
-        private Task previewTask = Task.FromResult(0);
-        private CancellationTokenSource previewCancellation;
-        private DateTime nextPreview;
-        private int captureGeneration;
+        private string liveSource = "";
         private readonly Button activate, retrySetup, settingsButton, clearButton, copyButton, toolsButton;
         private readonly ToolStripMenuItem toggleMenu, testTypingMenu, testSpeechMenu, reloadMenu;
         private readonly MicButton mic;
@@ -49,11 +49,12 @@ namespace LocalThEn {
         private string insertionReason;
         private int focusTick;
 
-        public MainForm(Settings settings) {
+        public MainForm(Settings settings) : this(settings, true) { }
+        internal MainForm(Settings settings, bool startServices) {
             this.settings = settings;
             cleanup = new LocalModel(settings);
             note = new NoteDocument(settings.PreviewMode, "");
-            Text = AppVersion.Title + " " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
+            Text = "Local TH-EN Advance " + AppVersion.Display; BackColor = Theme.Paper; ForeColor = Theme.Ink;
             Font = new Font("Segoe UI", 10); ClientSize = new Size(1120, 810); MinimumSize = new Size(940, 720);
             AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.CenterScreen;
             idleIcon = AppIcon.Create(Theme.Accent); recordingIcon = AppIcon.Create(Color.FromArgb(232, 172, 73));
@@ -83,10 +84,10 @@ namespace LocalThEn {
             thaiButton = Choice("ก  Speak Thai", "speakThai"); englishButton = Choice("Aa  Speak English", "speakEnglish");
             thaiButton.Click += delegate { SelectLanguage("th"); }; englishButton.Click += delegate { SelectLanguage("en"); };
             layout.Controls.Add(Segments(thaiButton, englishButton), 0, 1);
-            transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation", "translationMode");
+            transcriptButton = Choice("Transcript", "transcriptMode"); translationButton = Choice("Translation  → EN", "translationMode");
             transcriptButton.Click += async delegate { await SelectOutput(false); }; translationButton.Click += async delegate { await SelectOutput(true); };
             layout.Controls.Add(Segments(transcriptButton, translationButton), 0, 2);
-            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
+            workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, 14, 0, 0) };
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57)); workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
             var notePanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(0, 0, 8, 0) };
             var noteLayout = EditorLayout(); notePanel.Controls.Add(noteLayout);
@@ -98,20 +99,32 @@ namespace LocalThEn {
             saveButton = Theme.Button("Save"); saveButton.Name = "saveNote"; saveButton.Width = 72; saveButton.Click += delegate { SaveText(output.Text, "Note"); };
             noteTools.Controls.AddRange(new Control[] { clearButton, copyButton, saveButton }); noteLayout.Controls.Add(noteTools, 0, 1);
             var editorHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 14, 2, 8) };
-            output = new RichTextBox { Name = "output", AccessibleName = "Editable note", Dock = DockStyle.Fill, Multiline = true, ReadOnly = false,
+            output = new NoteEditor { Name = "output", AccessibleName = "Editable note", Dock = DockStyle.Fill, Multiline = true, ReadOnly = false,
                 DetectUrls = false, EnableAutoDragDrop = false, ScrollBars = RichTextBoxScrollBars.Vertical, BorderStyle = BorderStyle.None,
                 BackColor = Theme.Surface, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 16) };
+            ((NoteEditor)output).SendNoteRequested += PushToScratchpad;
             emptyState = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
                 Font = new Font("Segoe UI", 15), Text = "Your text appears here…", Cursor = Cursors.IBeam };
             emptyState.Click += delegate { emptyState.Hide(); output.Focus(); };
             output.Enter += delegate { emptyState.Hide(); }; output.LostFocus += delegate { RefreshState(); };
             editorHost.Controls.Add(output); editorHost.Controls.Add(emptyState); noteLayout.Controls.Add(editorHost, 0, 2);
-            pushButton = Theme.Button("Add to scratchpad  →"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
+            pushButton = Theme.Button("Add to scratchpad  →   Shift+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
             pushButton.ForeColor = Theme.Accent; pushButton.Click += delegate { PushToScratchpad(); }; noteLayout.Controls.Add(pushButton, 0, 3);
             workspace.Controls.Add(notePanel, 0, 0);
-            var scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
-            var scratchLayout = EditorLayout(); scratchPanel.Controls.Add(scratchLayout);
-            scratchLayout.Controls.Add(new Label { Text = "Scratchpad", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 0);
+            scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
+            scratchLayout = EditorLayout(); scratchPanel.Controls.Add(scratchLayout);
+            scratchToggle = Theme.Button("‹"); scratchToggle.Name = "toggleScratchpad";
+            scratchToggle.AccessibleName = "Open scratchpad"; scratchToggle.Dock = DockStyle.Top;
+            scratchToggle.MinimumSize = new Size(28, 32); scratchToggle.Size = new Size(32, 32);
+            scratchToggle.ForeColor = Theme.Muted; scratchToggle.Margin = Padding.Empty;
+            scratchToggle.Click += delegate { SetScratchpadExpanded(!scratchExpanded); };
+            var scratchHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = Padding.Empty };
+            scratchHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            scratchHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+            scratchHeader.Controls.Add(new Label { Text = "Scratchpad", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Theme.Ink, Font = new Font("Segoe UI", 11, FontStyle.Bold) }, 0, 0);
+            scratchHeader.Controls.Add(scratchToggle, 1, 0);
+            scratchLayout.RowStyles[0].Height = 36;
+            scratchLayout.Controls.Add(scratchHeader, 0, 0);
             var scratchTools = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty };
             scratchCopy = Theme.Button("Copy all"); scratchCopy.Width = 84; scratchCopy.Click += delegate { CopyScratchpad(); };
             scratchSave = Theme.Button("Save"); scratchSave.Width = 72; scratchSave.Click += delegate { SaveText(scratchpad.Text, "Scratchpad"); };
@@ -120,6 +133,7 @@ namespace LocalThEn {
             scratchpad = new ScratchpadEditor { Name = "scratchpad", AccessibleName = "Editable scratchpad", Dock = DockStyle.Fill, Multiline = true,
                 AcceptsTab = true, DetectUrls = false, EnableAutoDragDrop = false, BorderStyle = BorderStyle.None, BackColor = Theme.Surface,
                 ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 14), HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical };
+            scratchpad.SendNoteRequested += PushToScratchpad;
             scratchEmpty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
                 Font = new Font("Segoe UI", 12), Text = "Bring your notes together.\n\nPlace the cursor, then add a note.", Cursor = Cursors.IBeam };
             scratchEmpty.Click += delegate { scratchEmpty.Hide(); scratchpad.Focus(); }; scratchpad.Enter += delegate { scratchEmpty.Hide(); };
@@ -146,7 +160,7 @@ namespace LocalThEn {
             var menu = new ContextMenuStrip(); menu.Items.Add("Open Local TH-EN", null, delegate { Restore(); });
             toggleMenu = new ToolStripMenuItem("Pause Local TH-EN", null, delegate { SetEnabled(!enabled); }); menu.Items.Add(toggleMenu);
             menu.Items.Add("Quit Local TH-EN", null, delegate { exiting = true; Close(); });
-            tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = true, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
+            tray = new NotifyIcon { Icon = idleIcon, Text = "Local TH-EN", Visible = startServices, ContextMenuStrip = menu }; tray.DoubleClick += delegate { Restore(); };
             keyboard.Configure(settings);
             keyboard.Changed += delegate(DictationMode mode, bool down) {
                 if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
@@ -159,14 +173,14 @@ namespace LocalThEn {
                 if (!exiting && IsHandleCreated) BeginInvoke((Action)delegate {
                     if (exiting || !recorder.Recording) return;
                     liveSource = value;
-                    if (!translateRecording) SetOutput(value);
+                    SetOutput(value);
                 });
             };
-            try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
-            timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; timer.Start();
-            Shown += async delegate { RefreshScratchpad(); await InitializeSpeech(); }; FormClosing += HandleClosing;
+            if (startServices) try { keyboard.Start(); } catch (Exception ex) { keyboardError = ex.Message; }
+            timer = new System.Windows.Forms.Timer { Interval = 100 }; timer.Tick += Tick; if (startServices) timer.Start();
+            if (startServices) Shown += async delegate { RefreshScratchpad(); await InitializeSpeech(); }; FormClosing += HandleClosing;
             output.TextChanged += delegate { if (!rendering && !busy && !recorder.Recording) note.Edit(output.Text); RefreshState(); };
-            RefreshScratchpad(); RefreshState();
+            SetScratchpadExpanded(false); RefreshScratchpad(); RefreshState();
         }
         private static SoftButton Choice(string text, string name) {
             return new SoftButton { Name = name, Text = text, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
@@ -207,11 +221,11 @@ namespace LocalThEn {
             try {
                 await note.Show(translation, Translate);
                 if (exiting) return;
-                if (settings.PreviewMode == "en") settings.AutoTranslateEnglishToThai = translation;
+                if ((String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language) == "en") settings.AutoTranslateEnglishToThai = translation;
                 else settings.AutoTranslateThaiToEnglish = translation;
                 SetOutput(note.Text); SavePreferences();
                 if (settings.AutoCopy && output.TextLength > 0) CopyText();
-            } catch (Exception ex) { cleanupReady = cleanup.GpuReady; if (!exiting) error.Text = ex.Message; }
+            } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { busy = false; if (!exiting) RefreshState(); }
         }
         private Task<string> Translate(string text, string language) { return Translate(text, language, lifetime.Token); }
@@ -223,10 +237,35 @@ namespace LocalThEn {
             if (busy || recorder.Recording) return;
             note = new NoteDocument(settings.PreviewMode, ""); SetOutput(""); error.Text = ""; detail.Text = ""; destination = null; output.Focus(); RefreshState();
         }
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
+            if (keyData == (Keys.Shift | Keys.Enter)) {
+                PushToScratchpad(); return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
+        private void SetScratchpadExpanded(bool expanded) {
+            scratchExpanded = expanded;
+            workspace.SuspendLayout(); scratchPanel.SuspendLayout();
+            scratchToggle.Parent.Controls.Remove(scratchToggle);
+            scratchLayout.Visible = expanded;
+            scratchPanel.Padding = expanded ? new Padding(18, 12, 18, 16) : new Padding(8, 12, 8, 12);
+            workspace.ColumnStyles[0].SizeType = SizeType.Percent;
+            workspace.ColumnStyles[0].Width = expanded ? 57 : 100;
+            workspace.ColumnStyles[1].SizeType = expanded ? SizeType.Percent : SizeType.Absolute;
+            workspace.ColumnStyles[1].Width = expanded ? 43 : 64 * DeviceDpi / 96f;
+            if (expanded) {
+                ((TableLayoutPanel)scratchLayout.GetControlFromPosition(0, 0)).Controls.Add(scratchToggle, 1, 0);
+            } else scratchPanel.Controls.Add(scratchToggle);
+            scratchToggle.Text = expanded ? "›" : "‹";
+            scratchToggle.AccessibleName = expanded ? "Close scratchpad" : "Open scratchpad";
+            scratchPanel.ResumeLayout(true); workspace.ResumeLayout(true);
+            if (!expanded && scratchpad.ContainsFocus) output.Focus();
+        }
         private void PushToScratchpad() {
             if (busy || recorder.Recording || String.IsNullOrWhiteSpace(output.Text)) return;
             // RichTextBox retains its selection when the note or this button has focus.
             // Inserting at the caret leaves all existing scratchpad text intact and supports Undo.
+            SetScratchpadExpanded(true);
             scratchpad.InsertNote(output.Text);
             scratchpad.Focus(); scratchpad.ScrollToCaret(); detail.Text = "Note added at the scratchpad cursor. Ctrl+Z to undo.";
         }
@@ -250,13 +289,6 @@ namespace LocalThEn {
                 catch (Exception ex) { error.Text = "Could not save text: " + ex.Message; }
             }
         }
-        private async Task UpdateLiveTranslation(int generation, string source, CancellationToken token) {
-            try {
-                string text = await Translate(source, recordingMode == DictationMode.Thai ? "th" : "en", token);
-                if (!exiting && recorder.Recording && generation == captureGeneration && !token.IsCancellationRequested) SetOutput(text);
-            } catch (OperationCanceledException) { }
-            catch { /* Preview failures are retried; final translation still reports errors. */ }
-        }
         private void SetEnabled(bool value) { if (recorder.Recording && !value) FinishRecording(); enabled = value; RefreshState(); }
         private async Task InitializeSpeech() {
             if (busy || recorder.Recording || testing || exiting) return;
@@ -264,7 +296,7 @@ namespace LocalThEn {
             try {
                 cleanupReady = false;
                 await Task.WhenAll(speech.Load(settings), cleanup.EnsureReady(lifetime.Token));
-                cleanupReady = cleanup.GpuReady;
+                cleanupReady = true;
             }
             catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { loading = false; if (!exiting) { if (keyboardError != null) error.Text = keyboardError; RefreshState(); } }
@@ -281,9 +313,9 @@ namespace LocalThEn {
                 destinationWindow = Native.GetForegroundWindow();
                 destinationCapture = shortcut && settings.AutoInsert ? TextInsertion.CaptureAsync() : null;
                 recordingMode = mode;
+                settings.PreviewMode = mode == DictationMode.Thai ? "th" : "en";
                 translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
-                captureGeneration++; liveSource = lastPreviewSource = ""; nextPreview = DateTime.UtcNow;
-                previewCancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                liveSource = "";
                 speech.BeginCapture(mode); recorder.Start(settings.Microphone);
                 fromShortcut = shortcut; recordStart = DateTime.UtcNow;
                 note = new NoteDocument(mode == DictationMode.Thai ? "th" : "en", ""); SetOutput(""); outputLabel.Text = "Live preview"; detail.Text = ""; error.Text = insertionReason; RefreshState();
@@ -294,38 +326,32 @@ namespace LocalThEn {
             }
             if (failed) {
                 await speech.CancelCapture();
-                if (previewCancellation != null) { previewCancellation.Dispose(); previewCancellation = null; }
                 busy = false; if (!exiting) RefreshState();
             }
         }
         private async void FinishRecording() {
             if (!recorder.Recording || busy) return;
             byte[] pcm = recorder.Stop(); Array.Clear(pcm, 0, pcm.Length);
-            busy = true; captureGeneration++;
-            if (previewCancellation != null) previewCancellation.Cancel();
+            busy = true;
             RefreshState(); var clock = Stopwatch.StartNew();
             try {
                 // Close the audio queue immediately so a slow preview cannot
                 // delay draining the last frames or final recognition.
                 Task<SpeechResult> finalCapture = speech.FinishCapture();
-                await previewTask;
                 SpeechResult result = await finalCapture;
                 if (exiting) return;
-                note = new NoteDocument(recordingMode == DictationMode.Thai ? "th" : "en", await result.Complete());
+                note = new NoteDocument(recordingMode == DictationMode.Thai ? "th" : "en", result.text);
                 SetOutput(note.Text);
                 if (String.IsNullOrWhiteSpace(note.Text)) throw new InvalidOperationException("No speech detected. Try speaking closer to the microphone.");
                 bool translating = translateRecording;
-                try { await note.Show(translating, Translate); }
-                catch { cleanupReady = cleanup.GpuReady; throw; }
+                await note.Show(translating, Translate);
                 if (exiting) return;
                 string text = note.Text; SetOutput(text);
                 if (destinationCapture != null) {
                     try { TextDestination captured = await destinationCapture; if (!destinationCancelled) destination = captured; }
                     catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
                 }
-                // The clipboard paste path and Unicode typing must use the
-                // same payload, while the editable note keeps its clean text.
-                string insertionText = destination != null ? TextInsertion.FormatDictation(text, note.OutputLanguage) : text;
+                string insertionText = fromShortcut && settings.AutoInsert ? note.InsertionText : text;
                 bool copied = settings.AutoCopy && CopyText(insertionText);
                 string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
@@ -354,7 +380,6 @@ namespace LocalThEn {
                     error.Text = ex.Message;
                 }
             } finally {
-                if (previewCancellation != null) { previewCancellation.Dispose(); previewCancellation = null; }
                 destination = null; destinationCapture = null; destinationGeneration++; busy = false;
                 if (!exiting) RefreshState();
             }
@@ -382,10 +407,10 @@ namespace LocalThEn {
                 if (!exiting && generation == destinationGeneration && destination == target && !focused) CancelDestination();
             } finally { checkingDestination = false; }
         }
-        private bool CopyText(string value = null) {
-            string text = value ?? output.Text;
-            if (text.Length == 0) return false;
-            try { Clipboard.SetText(text); detail.Text = "Note copied."; return true; }
+        private bool CopyText() { return CopyText(output.Text); }
+        private bool CopyText(string value) {
+            if (String.IsNullOrEmpty(value)) return false;
+            try { Clipboard.SetText(value); detail.Text = "Note copied."; return true; }
             catch (Exception) { error.Text = "Windows could not update the clipboard. Select and copy the text manually."; return false; }
         }
         private void OpenSettings(object sender, EventArgs args) {
@@ -403,7 +428,7 @@ namespace LocalThEn {
             try {
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: Typhoon and Bark ready on GPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: OpenThai 2.1 and Whisper ready on GPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -425,11 +450,7 @@ namespace LocalThEn {
             if (recorder.Recording) {
                 mic.Level = recorder.Level; mic.Invalidate(); TimeSpan elapsed = DateTime.UtcNow - recordStart;
                 status.Text = String.Format("●  Listening  {0:00}:{1:00}  ·  GPU recognition", (int)elapsed.TotalMinutes, elapsed.Seconds);
-                if (translateRecording && previewTask.IsCompleted && previewCancellation != null && DateTime.UtcNow >= nextPreview &&
-                    !String.IsNullOrWhiteSpace(liveSource) && liveSource != lastPreviewSource) {
-                    lastPreviewSource = liveSource; nextPreview = DateTime.UtcNow.AddSeconds(2);
-                    previewTask = UpdateLiveTranslation(captureGeneration, liveSource, previewCancellation.Token);
-                }
+                
                 if (elapsed.TotalSeconds >= 120) FinishRecording();
             }
             if (destinationCapture != null && !destinationCancelled && Native.GetForegroundWindow() != destinationWindow) CancelDestination();
@@ -440,7 +461,7 @@ namespace LocalThEn {
             if (exiting || IsDisposed) return;
             bool recording = recorder.Recording, ready = speech.Ready && cleanupReady && !loading;
             headline.Text = recording ? "Listening · " + recordingMode : busy ? "Finishing your text…" : loading ? "Getting ready…" : !ready ? "Setup needed" : "Click to record";
-            hint.Text = recording ? "Click stop or release your shortcut. Your final text is cleaned after recording." : busy ? "Cleaning the recording and preparing your text…" :
+            hint.Text = recording ? "Click stop or release your shortcut to finish the transcript." : busy ? (translateRecording ? "Translating your transcript…" : "Finishing speech recognition…") :
                 "Hold " + Hotkeys.Name(settings.ThaiHotkey) + " for Thai  ·  " + Hotkeys.Name(settings.EnglishHotkey) + " for English  ·  Release to insert in another app";
             if (!recording) status.Text = loading ? "Loading local models…" : busy ? "Please wait…" : !ready ? "Check setup below" :
                 (settings.AutoCopy ? "Auto-copy on" : "Auto-copy off") + "  ·  " + (settings.AutoInsert ? "Cursor insertion on" : "Cursor insertion off");
@@ -452,7 +473,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "Typhoon + Bark Clean + ChindaMT · Loading…" : ready ? "Typhoon + Bark Clean + ChindaMT 0.8B · " + speech.GpuName + " · GPU" : "GPU models need setup";
+            modelStatus.Text = loading ? "OpenThai 2.1 + Whisper + ChindaMT · Loading." : ready ? "OpenThai 2.1 Offline · CUDA INT8/FP16 + Whisper tiny + ChindaMT 0.8B · GPU" : "GPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             bool editable = !recording && !busy;
             output.ReadOnly = !editable;
@@ -462,7 +483,9 @@ namespace LocalThEn {
             thaiButton.Selected = (recording ? recordingMode == DictationMode.Thai : settings.PreviewMode == "th"); englishButton.Selected = !thaiButton.Selected;
             bool translated = recording || busy ? translateRecording : String.IsNullOrWhiteSpace(note.Transcript) ? SelectedTranslation : note.Translated;
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
-            outputLabel.Text = recording ? (translateRecording ? "Live translation · Draft" : "Live transcript · Draft") :
+            string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
+            translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
+            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "OpenThai Offline · Recording audio") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
             emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;
@@ -481,7 +504,7 @@ namespace LocalThEn {
                 if (!balloonShown) { tray.ShowBalloonTip(2500, "Local TH-EN is in the tray", "Your shortcut stays available. Right-click the tray icon to quit.", ToolTipIcon.Info); balloonShown = true; }
                 return;
             }
-            exiting = true; lifetime.Cancel(); if (previewCancellation != null) previewCancellation.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
+            exiting = true; lifetime.Cancel(); keyboard.Dispose(); timer.Dispose(); recorder.Dispose(); speech.Dispose(); cleanup.Dispose();
             tray.Visible = false; tray.Dispose(); idleIcon.Dispose(); recordingIcon.Dispose(); processingIcon.Dispose(); textReadyIcon.Dispose();
         }
     }

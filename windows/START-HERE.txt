@@ -1,60 +1,7 @@
-LOCAL TH-EN ADVANCE v2.1.1 — WINDOWS GPU DICTATION
+LOCAL TH-EN ADVANCE v2.2.0 — NVIDIA GPU
 
-Extract the COMPLETE ZIP, then open LocalThEn.exe.
-Wait for all three GPU models to become ready. First startup may take longer.
-Keep the whole folder together. No separate Python/model installation is needed.
-An NVIDIA CUDA GPU with a compatible driver is required; CPU model fallback is disabled.
-This build was verified on an RTX 5070 Ti with 16 GB VRAM.
-
-DEFAULT HOLD-TO-SPEAK KEYS
-Right Alt  — Thai: Typhoon recognition and existing Thai normalization
-Right Ctrl — English: Bark Clean recognition and cleanup in one model
-
-Click a text field in another app, hold the corresponding key, speak and release.
-Settings changes the keys, microphone, copying, insertion and default language.
-English automatic insertion adds one trailing space, for English transcripts
-and Thai-to-English translations, so consecutive recordings stay separated.
-
-ON-SCREEN RECORDING AND NOTES
-Choose Speak Thai or Speak English, then Transcript or Translation.
-Click the microphone to start; click it again to stop.
-English previews update as you speak. On stop, Bark recognizes the complete
-recording again for the final cleaned text. Translation mode previews the target
-language, then produces a final translation after recording.
-Only completed text is automatically copied or inserted.
-
-Edit the note after recording. Switch Transcript / Translation to convert it.
-Each version keeps its own edits; returning to Transcript restores the source.
-Editing the transcript regenerates its translation the next time you switch.
-Add to scratchpad inserts the current note at the scratchpad cursor, with Undo.
-The scratchpad stays editable while you record another note.
-Save either pane to a text file before quitting; closing to the tray keeps it
-in memory. New note clears only the note, leaving the scratchpad intact.
-
-TRANSLATION — TWO INDEPENDENT CHECKBOXES IN SETTINGS
-Auto translate Thai to English — Thai recording -> Chinda -> English
-Auto translate English to Thai — English recording -> Chinda -> Thai
-Both default to off and remember your choices. Both may be on together.
-Only the recording's source-language option applies. Each final translation
-comes directly from the transcript. Switching back restores the original source.
-Failed or incomplete translations retain source text for manual copying, without
-copying or inserting a failed translation automatically.
-
-All three models stay loaded on GPU while paused or in the tray.
-Typhoon and Bark use CUDA. Chinda is fully offloaded through Vulkan.
-The CPU still handles the window, audio input, feature extraction and shape bookkeeping.
-Thai grammar rewriting is not added; Thai behaves like the current Local TH-EN app.
-
-The microphone button records into the editable note. The tray is yellow while recording
-and flashes green for 0.5 seconds when final text is ready. If text does not appear
-in the destination, use Copy and Ctrl+V. Closing the window leaves the app in
-the tray; Tools > Quit exits. Pause restores your shortcut keys to normal use.
-
-Windows 10/11 x64 and .NET Framework 4.8 are required.
-The app works offline after provisioning. Audio stays in memory; no recordings
-or transcript history are saved automatically. Text files are saved only when
-you choose Save. Preferences: %LOCALAPPDATA%/LocalThEnAdvance.
-The window and title show the version. Third-party licenses/notices are included.
-Bark is CC BY-NC 4.0; this package is intended for personal non-commercial use.
-
-Project: https://github.com/amornj/local-th-en/tree/advance
+Extract every file, then open LocalThEn.exe. Requires NVIDIA GPU and current driver.
+Thai: OpenThai 2.1 Offline (text after release). English: raw Whisper tiny.
+Shift+Enter sends the main note to scratchpad from either editor, including after a new recording.
+Scratchpad opens automatically on send; use its chevron to close/open without losing text.
+Save notes before quitting. See README.md and THIRD-PARTY-NOTICES.md.

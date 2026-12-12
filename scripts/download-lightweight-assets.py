@@ -33,7 +33,7 @@ def download(url, target, expected=None):
 def prepare(destination):
     destination = Path(destination).resolve()
     lock = json.loads((ROOT / "windows" / "assets-lightweight.json").read_text())
-    download(lock["qwen"]["url"], destination / "models" / lock["qwen"]["file"], lock["qwen"]["sha256"])
+    download(lock["chinda"]["url"], destination / "models" / lock["chinda"]["file"], lock["chinda"]["sha256"])
     speech = lock["speech"]
     for name in speech["files"]:
         download(f"https://huggingface.co/{speech['repo']}/resolve/{speech['revision']}/{name}",
@@ -50,7 +50,7 @@ def prepare(destination):
                 raise RuntimeError("Unsafe path in the runtime archive.")
         zipped.extractall(extracted)
     licenses = destination / "licenses"
-    download("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/main/LICENSE", licenses / "Qwen-Apache-2.0.txt")
+    download("https://huggingface.co/iapp/ChindaMT-0.8B/resolve/main/LICENSE", licenses / "Chinda-Apache-2.0.txt")
     download("https://raw.githubusercontent.com/openai/whisper/main/LICENSE", licenses / "Whisper-MIT.txt")
     shutil.copy2(extracted / "LICENSE", licenses / "llama.cpp-MIT.txt")
     source = lock["llama"]["source_commit"]

@@ -1,0 +1,10 @@
+{
+  "model_id": "nectec/Pathumma-asr-streaming-th-0.6b",
+  "revision": "ca3e29c73e01a1bf74c0de5edd69ccf07eaf9898",
+  "checkpoint": "pathumma-asr-streaming-th-0.6b.nemo",
+  "directory": "pathumma-streaming-int8",
+  "chunk_size_ms": 560,
+  "export_source": "k2-fsa/sherpa-onnx",
+  "export_source_revision": "f6167731cc85d37f7b870d910b338317af44d5d4",
+  "license": "NVIDIA Open Model License"
+}

@@ -72,7 +72,7 @@ class GitHub:
             connection.putrequest("POST", url.path + "?" + urllib.parse.urlencode({"name": path.name}))
             for name, value in self.headers.items():
                 connection.putheader(name, value)
-            connection.putheader("Content-Type", "application/zip" if path.suffix == ".zip" else "text/plain" if path.suffix in (".txt", ".sha256", ".md", ".json") else "application/octet-stream")
+            connection.putheader("Content-Type", "application/zip" if path.suffix == ".zip" else "text/plain")
             connection.putheader("Content-Length", str(size))
             connection.endheaders()
             sent = 0
@@ -96,24 +96,6 @@ class GitHub:
         finally:
             connection.close()
 
-    def find_release(self, tag):
-        release = self.api("releases/tags/" + urllib.parse.quote(tag, safe=""))
-        if release is not None:
-            return release
-        # A draft can exist before its tag is created, so tag lookup may return
-        # 404. Find it in the authenticated release listing before creating one.
-        matches = []
-        page = 1
-        while True:
-            releases = self.api(f"releases?per_page=100&page={page}") or []
-            matches.extend(item for item in releases if item["tag_name"] == tag and item["draft"])
-            if len(releases) < 100:
-                break
-            page += 1
-        if len(matches) > 1:
-            raise RuntimeError("Multiple drafts use this tag; resolve the duplicate drafts before publishing.")
-        return matches[0] if matches else None
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -121,8 +103,6 @@ def main():
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--tag", default="v1.0.0")
     parser.add_argument("--make-latest", choices=("true", "false", "legacy"), default="true")
-    parser.add_argument("--name", help="Release title; defaults to the stable Windows title")
-    parser.add_argument("--prerelease", action="store_true")
     parser.add_argument("--commit")
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--asset", action="append", type=Path, default=[])
@@ -139,19 +119,18 @@ def main():
     for path in args.asset:
         if not path.is_file():
             raise FileNotFoundError(path)
-    release = github.find_release(args.tag)
-    title = args.name or "Local TH-EN " + args.tag + " — Complete offline Windows app"
+    release = github.api("releases/tags/" + urllib.parse.quote(args.tag, safe=""))
     if release is None:
         release = github.api("releases", {"tag_name": args.tag, "target_commitish": args.commit,
-            "name": title,
-            "body": args.notes.read_text(encoding="utf-8"), "draft": True, "prerelease": args.prerelease})
+            "name": "Local TH-EN " + args.tag + " — Complete offline Windows app",
+            "body": args.notes.read_text(encoding="utf-8"), "draft": True, "prerelease": False})
         print(f"Created draft release {args.tag}", flush=True)
     elif not release["draft"]:
         raise RuntimeError("The selected release is already public; choose a new version.")
     else:
-        release = github.api(f"releases/{release['id']}", {"tag_name": args.tag, "target_commitish": args.commit,
-            "name": title,
-            "body": args.notes.read_text(encoding="utf-8"), "prerelease": args.prerelease}, method="PATCH")
+        release = github.api(f"releases/{release['id']}", {"target_commitish": args.commit,
+            "name": "Local TH-EN " + args.tag + " — Complete offline Windows app",
+            "body": args.notes.read_text(encoding="utf-8")}, method="PATCH")
     for path in args.asset:
         for attempt in range(3):
             try:
@@ -162,10 +141,7 @@ def main():
                     raise
                 print(f"Upload interrupted ({type(error).__name__}); retrying.", flush=True)
                 time.sleep(2)
-    published = github.api(f"releases/{release['id']}", {"tag_name": args.tag, "target_commitish": args.commit,
-        "draft": False, "make_latest": args.make_latest}, method="PATCH")
-    if published["tag_name"] != args.tag or published["draft"]:
-        raise RuntimeError("GitHub did not publish the requested release tag. Check the release before retrying.")
+    published = github.api(f"releases/{release['id']}", {"draft": False, "make_latest": args.make_latest}, method="PATCH")
     print(json.dumps({"release": published["html_url"], "tag": published["tag_name"],
                       "assets": [{"name": a["name"], "size": a["size"], "digest": a.get("digest"),
                                   "url": a["browser_download_url"]} for a in published["assets"]]}, indent=2), flush=True)

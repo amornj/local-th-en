@@ -8,8 +8,12 @@ namespace LocalThEn {
         internal string Transcript { get; private set; }
         internal string Translation { get; private set; }
         internal bool Translated { get; private set; }
-        internal string OutputLanguage { get { return Translated ? (Language == "th" ? "en" : "th") : Language; } }
         internal string Text { get { return Translated ? Translation ?? "" : Transcript; } }
+        internal bool OutputIsEnglish { get { return Translated ? Language == "th" : Language == "en"; } }
+        // A single ordinary space separates successive English dictations in the destination.
+        internal string InsertionText {
+            get { return OutputIsEnglish && !String.IsNullOrWhiteSpace(Text) ? Text.TrimEnd() + " " : Text; }
+        }
         internal NoteDocument(string language, string transcript) {
             Language = language == "en" ? "en" : "th"; Transcript = transcript ?? "";
         }

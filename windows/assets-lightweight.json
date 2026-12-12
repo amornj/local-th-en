@@ -1,9 +1,4 @@
 {
-  "qwen": {
-    "url": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/21ef230/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
-    "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
-    "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf"
-  },
   "speech": {
     "repo": "Systran/faster-whisper-tiny",
     "revision": "c9223c2b2e52ca78e2d41e57ff1a8308d8fc9bb6",
@@ -21,5 +16,15 @@
     "source_commit": "ae3eafa9f640827640a8b0dfae5f588eaa6cee86",
     "binary_build_commit": "6a74164b3",
     "license_url": "https://raw.githubusercontent.com/unslothai/llama.cpp/ae3eafa9f640827640a8b0dfae5f588eaa6cee86/LICENSE"
+  },
+  "chinda": {
+    "url": "https://huggingface.co/mradermacher/ChindaMT-0.8B-GGUF/resolve/a1e9e860ae7247ed0bb0cef8db09c5b607753ead/ChindaMT-0.8B.Q4_K_M.gguf",
+    "sha256": "ba1cafed53518d5de8eb76ac228c227a9b01ace7bd2793513042c067a624ed6a",
+    "file": "chinda/ChindaMT-0.8B.Q4_K_M.gguf"
+  },
+  "qwen": {
+    "url": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/21ef230/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+    "sha256": "6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653",
+    "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf"
   }
 }

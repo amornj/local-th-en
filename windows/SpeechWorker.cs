@@ -18,7 +18,6 @@ namespace LocalThEn {
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8000000 };
         public bool Ready { get; private set; }
         public double LoadSeconds { get; private set; }
-        public string GpuName { get; private set; }
         public event Action<string> Partial;
         public SpeechWorker() : this(false) { }
         internal SpeechWorker(bool diagnostics) { this.diagnostics = diagnostics; }
@@ -43,12 +42,12 @@ namespace LocalThEn {
             if (data.ContainsKey("error")) throw new InvalidOperationException(Convert.ToString(data["error"]));
             return data;
         }
-        private async Task<Dictionary<string, object>> Send(object request) {
+        private async Task<Dictionary<string, object>> Send(object request, bool offlineDecode = false) {
             Process process = worker;
             if (!Ready || process == null || process.HasExited) throw new InvalidOperationException("Reload the speech model first.");
             await process.StandardInput.WriteLineAsync(json.Serialize(request)).ConfigureAwait(false);
             await process.StandardInput.FlushAsync().ConfigureAwait(false);
-            return await Read(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
+            return await Read(TimeSpan.FromSeconds(offlineDecode ? 300 : 90)).ConfigureAwait(false);
         }
         public async Task Load(Settings settings) {
             Dispose();
@@ -71,11 +70,10 @@ namespace LocalThEn {
             };
             worker.Start(); worker.BeginErrorReadLine();
             try {
-                var data = await Read(TimeSpan.FromSeconds(240)).ConfigureAwait(false);
+                var data = await Read(TimeSpan.FromSeconds(120)).ConfigureAwait(false);
                 Ready = data.ContainsKey("ready") && Convert.ToBoolean(data["ready"]) && Convert.ToString(data["provider"]) == "cuda";
-                if (!Ready) throw new InvalidOperationException("The GPU speech worker did not become ready. Advance has no CPU inference fallback.");
+                if (!Ready) throw new InvalidOperationException("The GPU speech worker did not become ready.");
                 LoadSeconds = Convert.ToDouble(data["load_seconds"]);
-                GpuName = Convert.ToString(data["gpu"]);
             } catch { Dispose(); throw; }
         }
         private SpeechResult Result(Dictionary<string, object> data) { return json.Deserialize<SpeechResult>(json.Serialize(data)); }
@@ -98,7 +96,7 @@ namespace LocalThEn {
                         await Send(new { op = "start", mode = ModeName(mode) }).ConfigureAwait(false);
                         foreach (byte[] pcm in current.GetConsumingEnumerable()) {
                             try {
-                                var response = await Send(new { op = "audio", pcm = Convert.ToBase64String(pcm) }).ConfigureAwait(false);
+                                var response = await Send(new { op = "audio", pcm = Convert.ToBase64String(pcm), preview = !current.IsAddingCompleted && current.Count < 5 }).ConfigureAwait(false);
                                 var handler = Partial;
                                 if (handler != null) handler(Convert.ToString(response["partial"]));
                             } finally { Array.Clear(pcm, 0, pcm.Length); }
@@ -107,7 +105,7 @@ namespace LocalThEn {
                             await Send(new { op = "cancel" }).ConfigureAwait(false);
                             throw new InvalidOperationException("Speech could not keep up with the microphone. Close other demanding apps and record again.");
                         }
-                        var result = await Send(new { op = "finish" }).ConfigureAwait(false);
+                        var result = await Send(new { op = "finish" }, mode == DictationMode.Thai).ConfigureAwait(false);
                         text = Result(result);
                     } catch (Exception ex) {
                         failure = ex;
@@ -154,7 +152,7 @@ namespace LocalThEn {
         }
         public async Task<SpeechResult> Transcribe(byte[] pcm, DictationMode mode) {
             lock (sync) { if (capture != null) throw new InvalidOperationException("A recording is active."); }
-            var result = await Send(new { op = "transcribe", mode = ModeName(mode), pcm = Convert.ToBase64String(pcm) }).ConfigureAwait(false);
+            var result = await Send(new { op = "transcribe", mode = ModeName(mode), pcm = Convert.ToBase64String(pcm) }, mode == DictationMode.Thai).ConfigureAwait(false);
             return Result(result);
         }
         public void Dispose() {

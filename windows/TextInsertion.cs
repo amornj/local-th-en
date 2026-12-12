@@ -69,10 +69,6 @@ namespace LocalThEn {
         public TextPatternRange Caret;
     }
     public static class TextInsertion {
-        internal static string FormatDictation(string text, string outputLanguage) {
-            if (outputLanguage != "en" || String.IsNullOrWhiteSpace(text)) return text;
-            return text.TrimEnd(' ') + " ";
-        }
         // Keep UIA objects and their ranges on one long-lived MTA thread. Calling
         // providers from the WinForms STA can stall or re-enter the app's UI.
         private static readonly BlockingCollection<Action> work = new BlockingCollection<Action>();
@@ -81,7 +77,7 @@ namespace LocalThEn {
             thread.IsBackground = true; thread.Name = "Text destination automation";
             thread.SetApartmentState(ApartmentState.MTA); thread.Start();
         }
-        private static async Task<T> Run<T>(Func<CancellationToken, T> action) {
+        internal static async Task<T> Run<T>(Func<CancellationToken, T> action) {
             var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             var cancel = new CancellationTokenSource();
             work.Add(delegate {
@@ -203,3 +199,4 @@ namespace LocalThEn {
         }
     }
 }
+

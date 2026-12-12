@@ -1,35 +1,32 @@
-# Third-party notices — Local TH-EN Advance
+# Third-party notices
 
-The Windows application uses Windows/.NET Framework APIs for its window, audio input, keyboard shortcuts and Unicode insertion.
+Local TH-EN adapts the native Windows dictation application in the user's `local-wispr` project. It uses Windows/.NET Framework APIs for the window, audio input, keyboard hook and Unicode insertion.
 
-## Typhoon ASR Streaming Nemotron 0.6B
+## OpenThai 2.1 ASR Offline
 
-Thai adaptation: Typhoon / SCB DataX / SCB 10X. Base: NVIDIA Nemotron 3.5 ASR Streaming 0.6B. License: OpenMDW-1.1.
+Developed by iApp, launched with AIEAT. Source: https://huggingface.co/iapp/OpenThai2.1-ASR-Offline-20261212
+OpenThai Community License 1.1; original LICENSE, NOTICE and source model card are retained in `models/openthai-2.1-offline-int8`.
+The model is based on OpenAI Whisper large-v3-turbo (MIT) and a public Thai fine-tune; see the original NOTICE for all third-party credits.
+Local TH-EN changes: CTranslate2 INT8 CPU conversion, greedy Thai transcription with VAD/28-second chunks, the 16-token repetition guard, Unicode normalization and Thai repetition/number cleanup. Source and converted-model hashes and converter versions are in `openthai-offline.json`.
+Not endorsed by iApp, AIEAT or OpenAI. The licence's organisational revenue/budget conditions still apply to operational/commercial use; see the included licence.
 
-- Original model: https://huggingface.co/typhoon-ai/typhoon-asr-streaming-nemotron-0.6b
-- FP32 ONNX conversion: https://huggingface.co/wannaphong/typhoon-asr-streaming-nemotron-0.6b-fp32-onnx
-- Reference streaming engine: https://github.com/codavidgarcia/nemotron-3.5-asr-streaming-onnx, commit fe19096c852a957af1362c8facb2957b8f606c57, Apache-2.0.
+## Speech runtime
 
-Advance adapts the reference engine for Typhoon's dynamic encoder, required th-TH prompt and CUDA execution. CPU work includes audio features and shape/index bookkeeping. Neural-kernel GPU placement is verified with ONNX Runtime profiling. The original model license and NVIDIA notices accompany the package.
+- sherpa-onnx / sherpa-onnx-core 2.0.3: Apache-2.0, k2-fsa contributors. Includes ONNX Runtime and native dependencies; upstream license notices are preserved in the wheels' package and dist-info folders.
+- NumPy 2.5.1: BSD-3-Clause with bundled numerical-library notices.
+- CPython: Python Software Foundation license. `runtime/python/LICENSE.txt` contains the CPython notices.
+- Microsoft Visual C++ runtime DLLs are distributed app-locally under Microsoft's redistribution terms.
 
-## Bark English recognition and cleanup
+`runtime/python/PACKAGES.json` lists bundled wheel versions. Original package notices are retained. The bundled faster-whisper audio module imports optional PyAV lazily inside its unused file decoder; in-memory NumPy PCM needs no PyAV/FFmpeg. See `runtime/python/PATCHES.txt`.
 
-Underdog Bark 3.0 Clean by Loyal.ai / Underdog (previously ConwayResearch). License: CC BY-NC 4.0. Personal, non-commercial use; commercial use requires the model owner's separate license.
+## English recognition and translation
 
-https://huggingface.co/LoyalAI/Underdog-Bark-3.0-Clean
+- OpenAI Whisper tiny / SYSTRAN faster-whisper conversion: MIT. See `licenses/Whisper-MIT.txt`.
+- faster-whisper, CTranslate2, Silero VAD and ONNX Runtime: upstream license notices in the bundled wheel distribution directories.
+- ChindaMT 0.8B for translation only, Q4_K_M conversion by mradermacher: Apache-2.0. See `licenses/Chinda-Apache-2.0.txt`.
+- llama.cpp Vulkan GPU runtime, pinned ggml-org build: MIT. See `licenses/llama.cpp-MIT.txt` and `licenses/jsonhpp-MIT.txt`.
+- English/runtime pins and checksums: `assets-lightweight.json`.
 
-The package retains the original LICENSE, NOTICE, model card and loader with the model files. windows/bark_runtime.py derives from the pinned loader; unused online convenience helpers are removed. Advance loads its processor and generation configuration from bundled NVIDIA Parakeet TDT v3 files. NVIDIA Parakeet upstream components are CC BY 4.0; attribution is in the included Bark NOTICE.
+No PyTorch or NeMo is bundled. NVIDIA CUDA 12 runtime, cuBLAS and cuDNN 9 Windows DLLs are redistributed from pinned official NVIDIA PyPI wheels. Original notices and license texts are in `licenses/NVIDIA`; wheel checksums, versions and DLL hashes are in `runtime/cuda/CUDA-RUNTIME.json`. The model INT8 weights are loaded with CUDA INT8/FP16 computation. The tiny Silero voice activity detector runs on CPU. Translation uses the Vulkan backend with all model layers on GPU.
 
-## ChindaMT translation
-
-ChindaMT 0.8B by iApp Technology, derived from Qwen3.5 0.8B. Apache-2.0. Q4_K_M GGUF conversion by mradermacher.
-
-- https://huggingface.co/iapp/ChindaMT-0.8B
-- https://huggingface.co/mradermacher/ChindaMT-0.8B-GGUF
-- llama.cpp b12948 Vulkan runtime: MIT, https://github.com/ggml-org/llama.cpp
-
-## Private runtime
-
-CPython (Python Software Foundation), PyTorch and its CUDA/cuDNN runtime components, Transformers, ONNX Runtime GPU, NumPy, constriction, librosa, soundfile and soxr retain their original licenses and redistribution notices in their package/dist-info directories. runtime/python/PACKAGES.json records the exact shipped versions. runtime/python/LICENSE.txt contains CPython's license. Microsoft Visual C++ runtime DLLs are distributed app-locally under Microsoft's redistribution terms.
-
-windows/assets-advance.json pins model sources, revisions and checksums. Package licenses accompany the download. No Whisper or Qwen2.5 model is included in this build. Typhoon, NVIDIA, Bark, Underdog, Chinda, Qwen and Wispr names remain their respective owners' trademarks; this is an independent application.
+OpenThai, iApp, NVIDIA, Nemotron and Wispr names remain their respective owners' trademarks.

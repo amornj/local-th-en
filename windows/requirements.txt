@@ -25,3 +25,8 @@ typing_extensions==4.16.0
 
 sherpa-onnx==2.0.3
 sherpa-onnx-core==2.0.3
+
+# Additional official Windows GPU redistributables (bundled, not installed at runtime):
+# nvidia-cublas-cu12==12.9.1.4
+# nvidia-cudnn-cu12==9.10.2.21
+# nvidia-cuda-runtime-cu12==12.9.79
