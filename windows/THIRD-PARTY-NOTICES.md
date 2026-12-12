@@ -2,22 +2,13 @@
 
 Local TH-EN adapts the native Windows dictation application in the user's `local-wispr` project. It uses Windows/.NET Framework APIs for the window, audio input, keyboard hook and Unicode insertion.
 
-## OpenThai 2.1 ASR Streaming
+## OpenThai 2.1 ASR Offline
 
-Developed by iApp, launched with AIEAT. Based on NVIDIA Nemotron 3.5 ASR Streaming 0.6B.
-Source: https://huggingface.co/iapp/OpenThai2.1-ASR-Streaming-20261202
-OpenThai Community License 1.1. See `models/openthai-2.1-streaming-int8/LICENSE`.
-The original NOTICE, OpenMDW-1.1 license and NVIDIA model notices are preserved alongside it.
-Free for personal use, teaching, research and testing; commercial/operational use above
-the license's USD 10 million group revenue or institutional budget threshold needs an iApp Enterprise License.
-
-Local TH-EN changes: NeMo checkpoint converted to cache-aware streaming ONNX INT8,
-560 ms chunks, th-mix prompt, pause segmentation and common Thai repetition cleanup.
-Checkpoint revision/SHA-256 and converted-file hashes are recorded in openthai.json.
-Not endorsed by iApp, AIEAT or NVIDIA.
-
-Prompted streaming export helpers adapted from k2-fsa/sherpa-onnx,
-copyright 2026 Julian Pscheid, Apache-2.0; see `licenses/OpenThai-exporter-Apache-2.0.txt`.
+Developed by iApp, launched with AIEAT. Source: https://huggingface.co/iapp/OpenThai2.1-ASR-Offline-20261212
+OpenThai Community License 1.1; original LICENSE, NOTICE and source model card are retained in `models/openthai-2.1-offline-int8`.
+The model is based on OpenAI Whisper large-v3-turbo (MIT) and a public Thai fine-tune; see the original NOTICE for all third-party credits.
+Local TH-EN changes: CTranslate2 INT8 CPU conversion, greedy Thai transcription with VAD/28-second chunks, the 16-token repetition guard, Unicode normalization and Thai repetition/number cleanup. Source and converted-model hashes and converter versions are in `openthai-offline.json`.
+Not endorsed by iApp, AIEAT or OpenAI. The licence's organisational revenue/budget conditions still apply to operational/commercial use; see the included licence.
 
 ## Speech runtime
 

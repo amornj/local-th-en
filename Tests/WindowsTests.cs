@@ -154,6 +154,21 @@ namespace LocalThEn {
                     bool handled = (bool)typeof(MainForm).GetMethod("ProcessCmdKey", flags).Invoke(form, arguments);
                     Check(handled && (bool)field("scratchExpanded") && pad.Text.Contains("First note") && pad.Text.Contains("Second note"), "Shift+Enter sends the main note and expands without losing earlier text");
                     pad.Undo(); Check(pad.Text == "First note", "scratchpad send remains one undoable insertion");
+                    // A new recognition result updates the main note while the
+                    // caret remains in the scratchpad after the previous send.
+                    pad.Focus(); pad.Select(5, 3); System.Windows.Forms.Application.DoEvents();
+                    editor.Text = "New recording";
+                    Check(pad.Focused, "new main-note text leaves the scratchpad caret in place");
+                    message = System.Windows.Forms.Message.Create(pad.Handle, 0x100, IntPtr.Zero, IntPtr.Zero);
+                    object[] padArguments = { message, System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Enter };
+                    handled = (bool)typeof(NoteEditor).GetMethod("ProcessCmdKey", flags).Invoke(pad, padArguments);
+                    Check(handled && pad.Text.Contains("New recording") && pad.Text.Contains("note"), "Ctrl+Enter in scratchpad sends the main note without replacing selected existing text");
+                    pad.Undo(); Check(pad.Text == "First note", "Ctrl+Enter transfer from scratchpad remains undoable");
+                    editor.Text = "Another recording";
+                    pad.Select(pad.TextLength, 0);
+                    typeof(NoteEditor).GetMethod("ProcessCmdKey", flags).Invoke(pad, padArguments);
+                    Check(pad.Text.Contains("Another recording") && !pad.Text.Contains("New recording"), "Ctrl+Enter works again after another recording while scratchpad retains focus");
+                    pad.Undo();
                     toggle.PerformClick(); toggle.PerformClick();
                     Check((bool)field("scratchExpanded") && pad.Text == "First note", "manual open and close preserves edited contents");
                 } finally {
@@ -297,14 +312,14 @@ namespace LocalThEn {
                 }
                 Check(SpeechWorker.Quote(@"C:\model files\") == "\"C:\\model files\\\\\"", "Windows argument quoting preserves a trailing backslash");
                 Check(SpeechWorker.Quote("a\"b") == "\"a\\\"b\"", "Windows argument quoting escapes embedded quotes");
-                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "openthai-2.1-streaming-int8");
+                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "openthai-2.1-offline-int8");
                 Directory.CreateDirectory(application); Directory.CreateDirectory(model);
                 Check(!RuntimePaths.IsSpeechModel(model), "incomplete model directories are rejected");
                 foreach (string name in RuntimePaths.SpeechFiles) File.WriteAllText(Path.Combine(model, name), "fixture");
                 Check(!RuntimePaths.IsSpeechModel(model), "unidentified weights are rejected");
-                File.WriteAllText(Path.Combine(model, "openthai.json"), "{\"model_id\":\"typhoon-ai/typhoon-asr-streaming-nemotron-0.6b\"}");
+                File.WriteAllText(Path.Combine(model, "openthai-offline.json"), "{\"model_id\":\"typhoon-ai/typhoon-asr-streaming-nemotron-0.6b\"}");
                 Check(!RuntimePaths.IsSpeechModel(model), "previous Typhoon settings cannot select old weights");
-                File.WriteAllText(Path.Combine(model, "openthai.json"), "{\"model_id\":\"iapp/OpenThai2.1-ASR-Streaming-20261202\"}");
+                File.WriteAllText(Path.Combine(model, "openthai-offline.json"), "{\"model_id\":\"iapp/OpenThai2.1-ASR-Offline-20261212\"}");
                 Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find OpenThai weights and identity manifest");
                 string python = Path.Combine(application, "runtime", "python", "python.exe");
                 Directory.CreateDirectory(Path.GetDirectoryName(python)); File.WriteAllText(python, "fixture");

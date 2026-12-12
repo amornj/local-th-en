@@ -99,15 +99,16 @@ namespace LocalThEn {
             saveButton = Theme.Button("Save"); saveButton.Name = "saveNote"; saveButton.Width = 72; saveButton.Click += delegate { SaveText(output.Text, "Note"); };
             noteTools.Controls.AddRange(new Control[] { clearButton, copyButton, saveButton }); noteLayout.Controls.Add(noteTools, 0, 1);
             var editorHost = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 14, 2, 8) };
-            output = new RichTextBox { Name = "output", AccessibleName = "Editable note", Dock = DockStyle.Fill, Multiline = true, ReadOnly = false,
+            output = new NoteEditor { Name = "output", AccessibleName = "Editable note", Dock = DockStyle.Fill, Multiline = true, ReadOnly = false,
                 DetectUrls = false, EnableAutoDragDrop = false, ScrollBars = RichTextBoxScrollBars.Vertical, BorderStyle = BorderStyle.None,
                 BackColor = Theme.Surface, ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 16) };
+            ((NoteEditor)output).SendNoteRequested += PushToScratchpad;
             emptyState = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
                 Font = new Font("Segoe UI", 15), Text = "Your text appears here…", Cursor = Cursors.IBeam };
             emptyState.Click += delegate { emptyState.Hide(); output.Focus(); };
             output.Enter += delegate { emptyState.Hide(); }; output.LostFocus += delegate { RefreshState(); };
             editorHost.Controls.Add(output); editorHost.Controls.Add(emptyState); noteLayout.Controls.Add(editorHost, 0, 2);
-            pushButton = Theme.Button("Add to scratchpad  →   Shift+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
+            pushButton = Theme.Button("Add to scratchpad  →   Ctrl+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
             pushButton.ForeColor = Theme.Accent; pushButton.Click += delegate { PushToScratchpad(); }; noteLayout.Controls.Add(pushButton, 0, 3);
             workspace.Controls.Add(notePanel, 0, 0);
             scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
@@ -132,6 +133,7 @@ namespace LocalThEn {
             scratchpad = new ScratchpadEditor { Name = "scratchpad", AccessibleName = "Editable scratchpad", Dock = DockStyle.Fill, Multiline = true,
                 AcceptsTab = true, DetectUrls = false, EnableAutoDragDrop = false, BorderStyle = BorderStyle.None, BackColor = Theme.Surface,
                 ForeColor = Theme.Ink, Font = new Font("Leelawadee UI", 14), HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical };
+            scratchpad.SendNoteRequested += PushToScratchpad;
             scratchEmpty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopLeft, ForeColor = Theme.Muted,
                 Font = new Font("Segoe UI", 12), Text = "Bring your notes together.\n\nPlace the cursor, then add a note.", Cursor = Cursors.IBeam };
             scratchEmpty.Click += delegate { scratchEmpty.Hide(); scratchpad.Focus(); }; scratchpad.Enter += delegate { scratchEmpty.Hide(); };
@@ -236,7 +238,7 @@ namespace LocalThEn {
             note = new NoteDocument(settings.PreviewMode, ""); SetOutput(""); error.Text = ""; detail.Text = ""; destination = null; output.Focus(); RefreshState();
         }
         protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
-            if (keyData == (Keys.Shift | Keys.Enter) && output.ContainsFocus) {
+            if (keyData == (Keys.Control | Keys.Enter) || (keyData == (Keys.Shift | Keys.Enter) && output.ContainsFocus)) {
                 PushToScratchpad(); return true;
             }
             return base.ProcessCmdKey(ref message, keyData);
@@ -471,7 +473,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "OpenThai 2.1 + Whisper + ChindaMT · Loading." : ready ? "OpenThai 2.1 Streaming · th-mix · INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
+            modelStatus.Text = loading ? "OpenThai 2.1 + Whisper + ChindaMT · Loading." : ready ? "OpenThai 2.1 Offline · INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             bool editable = !recording && !busy;
             output.ReadOnly = !editable;
@@ -483,7 +485,7 @@ namespace LocalThEn {
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
             string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
             translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
-            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "OpenThai 2.1 live transcript · Draft") :
+            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "OpenThai Offline · Recording audio") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
             emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;

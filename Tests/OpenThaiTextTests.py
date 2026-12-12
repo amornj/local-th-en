@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windows'))
-from openthai import normalize
+from thai_text import normalize
 
 
 class Tests(unittest.TestCase):

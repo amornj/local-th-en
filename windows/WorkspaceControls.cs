@@ -58,7 +58,17 @@ namespace LocalThEn {
             }
         }
     }
-    public sealed class ScratchpadEditor : RichTextBox {
+    public class NoteEditor : RichTextBox {
+        public event Action SendNoteRequested;
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
+            if (keyData == (Keys.Control | Keys.Enter)) {
+                if (SendNoteRequested != null) SendNoteRequested();
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
+    }
+    public sealed class ScratchpadEditor : NoteEditor {
         public void InsertNote(string value) {
             if (String.IsNullOrWhiteSpace(value)) return;
             int caret = SelectionStart;

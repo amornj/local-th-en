@@ -47,7 +47,7 @@ namespace LocalThEn {
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
-            table.Controls.Add(new Label { Text = "CPU inference only · All three models stay loaded.\nThai: OpenThai 2.1 · English: raw Whisper tiny transcript\nTranslation only: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
+            table.Controls.Add(new Label { Text = "CPU inference only · All three models stay loaded.\nThai: OpenThai 2.1 Offline (text after recording) · English: raw Whisper tiny transcript\nTranslation only: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
             var save = Theme.Button("Save settings"); save.AutoSize = true;
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(28, 8, 28, 8), BackColor = Theme.Paper };
             buttons.Controls.Add(save); Controls.Add(buttons); table.BringToFront(); AcceptButton = save;

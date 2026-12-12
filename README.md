@@ -1,40 +1,28 @@
 # Local TH-EN for Windows and macOS
 
-## Windows Basic v1.5.1 — Raw Whisper English
+## Windows Basic v1.6.0 — OpenThai Offline
 
-**Speak English → Transcript** now uses the final Whisper transcript directly for
-the note, automatic copying and insertion. It skips ChindaMT cleanup, preserving
-Whisper's wording, fillers and repetitions and avoiding the extra generation time.
-The English shortcut follows the same path. Choose **Translation → TH** to translate
-the raw English transcript; **Translation → EN** still translates Thai. ChindaMT's
-translation completion checks, retries and cached translations are retained.
+Windows Basic v1.6.0 replaces OpenThai 2.1 Streaming with **OpenThai 2.1 ASR Offline (809M, Whisper large-v3-turbo adaptation)**, converted to CTranslate2 INT8 for local CPU inference.
 
-OpenThai 2.1 replaces Pathumma in this Windows Basic release. Thai mode explicitly uses **th-mix** for English words in Latin letters, with cached CPU INT8 streaming at 560 ms. This is a conversion of the actual 2.1 NeMo checkpoint, not the upstream 2.0 ONNX download. The model's original checkpoint revision, SHA-256, licenses and converted-file hashes are included.
+- **Thai mode decodes after recording stops.** This is an offline model; live Thai streaming drafts are no longer shown. Audio remains in memory on the PC. Longer dictations are decoded in chunks of up to 28 seconds with voice-activity detection.
+- **Ctrl+Enter works anywhere in the main window, including inside the scratchpad.** After adding one note and recording another, Ctrl+Enter still sends the newest main note at the scratchpad caret. It preserves existing selected scratchpad text and supports Ctrl+Z. The old Shift+Enter shortcut in the main note remains available.
+- The scratchpad still starts collapsed and opens when a note is added. Its chevron closes it without clearing text.
+- Thai number normalization and common Thai repetition cleanup remain: แปดสิบห้า → 85; มากมาก → มากๆ. English words from the Thai model remain in Latin letters when recognized that way.
+- The v1.5.1 raw Whisper English behavior is preserved: English Transcript bypasses ChindaMT cleanup; English preview and optional ChindaMT translation still work.
 
-- Common repeated Thai words are normalized: มากมาก → มากๆ, ทุกทุกคน → ทุกๆคน. Latin words and numbers are preserved.
-- **Shift+Enter** in the main note adds its text at the scratchpad cursor, with Undo support.
-- The scratchpad starts collapsed each launch. Adding a note expands it. Use its subtle chevron to open or close it; closing keeps the text.
-- Whisper tiny, ChindaMT 0.8B, English insertion spacing and editable transcript/translation are retained.
-
-| Windows Basic | Thai model | Complete offline download |
+| Windows Basic | Thai recognizer | Complete offline app |
 | --- | --- | --- |
-| **v1.5.1 — new** | OpenThai 2.1 Streaming, th-mix, CPU INT8 | [Download v1.5.1](https://github.com/amornj/local-th-en/releases/download/v1.5.1/LocalThEn-Basic-v1.5.1-Windows-x64.zip) |
-| **v1.5.0 — previous** | OpenThai 2.1 Streaming, th-mix, CPU INT8 | [Download v1.5.0](https://github.com/amornj/local-th-en/releases/download/v1.5.0/LocalThEn-Basic-v1.5.0-Windows-x64.zip) |
-| **v1.4.1 — previous** | NECTEC Pathumma Streaming 0.6B, CPU INT8 | [Download v1.4.1](https://github.com/amornj/local-th-en/releases/download/v1.4.1/LocalThEn-Basic-v1.4.1-Windows-x64.zip) |
+| **v1.6.0 — new** | OpenThai 2.1 Offline, CPU INT8; text after release | [Download v1.6.0](https://github.com/amornj/local-th-en/releases/download/v1.6.0/LocalThEn-Basic-v1.6.0-Windows-x64.zip) |
+| v1.5.1 | OpenThai 2.1 Streaming; raw Whisper English | [Download v1.5.1](https://github.com/amornj/local-th-en/releases/download/v1.5.1/LocalThEn-Basic-v1.5.1-Windows-x64.zip) |
+| v1.4.1 | NECTEC Pathumma Streaming | [Download v1.4.1](https://github.com/amornj/local-th-en/releases/download/v1.4.1/LocalThEn-Basic-v1.4.1-Windows-x64.zip) |
 
-Quit the old app via Tools → Quit, extract the **entire ZIP into a new folder**, then open LocalThEn.exe. Title: **Basic v1.5.1**. Windows 10/11 x64 and .NET Framework 4.8; models, Python, native runtimes and DLLs included. No GPU or runtime internet connection required. Save notes and scratchpad before quitting.
+Quit the old app via **Tools → Quit**, extract the **entire ZIP into a new folder**, and open LocalThEn.exe. The title bar shows **Basic v1.6.0**. Models, private Python runtime, native DLLs and licenses are bundled. Windows 10/11 x64 and .NET Framework 4.8; no GPU, account, Python installation or runtime internet connection is required. Save notes before quitting. Saved paths to the previous Thai model automatically switch to the bundled offline model.
 
-OpenThai's th-mix improves Latin-script English recognition but cannot guarantee every English word or name. INT8 accuracy and speed vary by recording and CPU.
+CPU speed varies with the PC and recording length. Basic uses greedy decoding (beam 1) and the model's recommended 16-token repetition guard. Names, numbers and mixed English can still be misrecognized. INT8 is a conversion, not the model publisher's full-precision benchmark.
 
-**Model license:** OpenThai Community License 1.1; free for personal use, teaching, research and testing. Operational/commercial use by larger organisations (group annual revenue or institutional budget above USD 10 million) requires an iApp Enterprise License. Full original terms and attribution are bundled. The previous Pathumma v1.4.1 release remains separately available.
+OpenThai Community License 1.1 applies, with the original LICENSE and NOTICE bundled. Research, teaching, personal use and testing are free. Operational/commercial use by organisations above the USD 10 million group-revenue/institutional-budget threshold needs an iApp Enterprise License. Developed by iApp, launched with AIEAT; based on OpenAI Whisper and a public Thai fine-tune. Local TH-EN conversion is independent and not endorsed by them.
 
-Validation gates: native UI/keyboard/model-discovery checks, raw transcript and translation routing, text and speech unit tests, real Thai/English recordings, incremental mixed-script streaming, protocol recovery, portable models/translation, and extracted ZIP verification. Live microphone quality and cross-app insertion still need a check on the target PC.
-
-Source builds: `scripts/setup.ps1` downloads the verified OpenThai INT8 asset from v1.5.0. Reproduce the model conversion with `scripts/export-openthai.py` and the dependencies in `.github/workflows/windows-openthai-release.yml`. NeMo/PyTorch are build dependencies only.
-
-The v1.5.1 workflow `.github/workflows/windows-basic-raw-whisper.yml` reuses the
-checksum-pinned v1.5.0 offline dependencies, compiles the current app, runs the full
-speech/translation checks and retests the extracted ZIP before publication.
+Release gates cover Ctrl+Enter with either editor focused and repeated recordings, Undo and selected-text preservation, model identity/checksums, offline audio lifetime and cancellation, silence rejection, real Thai/English/mixed speech, worker recovery, raw English and bidirectional translation, and the extracted portable ZIP. Live microphone quality and insertion in other apps need a check on the target PC.
 
 ## macOS
 
@@ -76,20 +64,4 @@ The build compiles a pinned, static CPU llama.cpp engine capable of running Chin
 
 ## Build Windows Basic
 
-`scripts/setup.ps1` installs the CPU speech wheels and downloads OpenThai 2.1, Whisper,
-ChindaMT and llama.cpp. `scripts/build-windows.ps1 -Test` builds the native app and
-runs its checks. `scripts/package-windows.ps1` assembles the private runtime and
-copies only the three approved model directories before verifying the portable ZIP.
-
-Model provenance and conversion parameters are pinned in `windows/assets-openthai.json`.
-The converted model carries `openthai.json` with source revision, checkpoint SHA-256,
-export tool versions and every weight/token hash. The worker checks these before loading.
-The Windows release workflow reproduces the conversion from the original checkpoint;
-PyTorch and NeMo are excluded from the end-user download.
-
-All recording and inference are local. Audio is kept in memory. Pause restores normal
-shortcut behavior; closing the window keeps the app in the tray. Use Tools → Quit to exit.
-The Thai button also handles English terms mixed into Thai speech. English mode remains
-Whisper. Review transcripts and translations for names, numbers and meaning.
-
-This is an independent app, unaffiliated with iApp, AIEAT, NVIDIA, ChindaMT or Wispr Flow.
+Run `scripts/setup.ps1`, then `scripts/build-windows.ps1 -Test`. Source setup downloads the converted offline model from v1.6.0. `scripts/package-windows.ps1` assembles the CPU app. `scripts/export-openthai-offline.py` reproduces the CTranslate2 INT8 conversion; the release workflow is `.github/workflows/windows-basic-offline.yml`. Source revision, source hashes, converter versions and converted-file hashes accompany the model in `openthai-offline.json`. PyTorch and Transformers are conversion tools and are not required by the portable app.

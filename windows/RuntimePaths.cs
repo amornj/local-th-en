@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace LocalThEn {
     internal static class RuntimePaths {
-        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "openthai.json" };
+        internal static readonly string[] SpeechFiles = { "model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "openthai-offline.json" };
         private static IEnumerable<string> Directories(string applicationDirectory) {
             var directory = new DirectoryInfo(applicationDirectory);
             for (int i = 0; directory != null && i < 3; i++, directory = directory.Parent) yield return directory.FullName;
@@ -19,14 +19,14 @@ namespace LocalThEn {
         private static bool IsOpenThai(string directory) {
             try {
                 var data = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
-                    File.ReadAllText(Path.Combine(directory, "openthai.json")));
+                    File.ReadAllText(Path.Combine(directory, "openthai-offline.json")));
                 return data != null && data.ContainsKey("model_id") &&
-                    Convert.ToString(data["model_id"]) == "iapp/OpenThai2.1-ASR-Streaming-20261202";
+                    Convert.ToString(data["model_id"]) == "iapp/OpenThai2.1-ASR-Offline-20261212";
             } catch (Exception) { return false; }
         }
         internal static string FindSpeechModel(string applicationDirectory) {
             foreach (string directory in Directories(applicationDirectory)) {
-                string candidate = Path.Combine(directory, "models", "openthai-2.1-streaming-int8");
+                string candidate = Path.Combine(directory, "models", "openthai-2.1-offline-int8");
                 if (IsSpeechModel(candidate)) return candidate;
             }
             return "";

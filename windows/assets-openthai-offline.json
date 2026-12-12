@@ -1,0 +1,11 @@
+{
+  "model_id": "iapp/OpenThai2.1-ASR-Offline-20261212",
+  "model_version": "2.1",
+  "architecture": "whisper-large-v3-turbo",
+  "directory": "openthai-2.1-offline-int8",
+  "format": "ctranslate2",
+  "quantization": "int8",
+  "language": "th",
+  "beam_size": 1,
+  "no_repeat_ngram_size": 16
+}

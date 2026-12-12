@@ -11,7 +11,7 @@ import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from thai_numbers import normalize_numbers
-from openthai import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
+from openthai_offline import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
 
 CPU_THREADS = 2
 
@@ -53,7 +53,7 @@ class Engine:
         self.samples = 0
 
     def cancel(self):
-        self.thai.stream = None
+        self.thai.cancel()
         for frame in self.frames:
             frame.fill(0)
         self.frames.clear()

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "windows"))
 from speech_worker import Engine, CPU_THREADS
-from openthai import normalize
+from thai_text import normalize
 from thai_numbers import normalize_numbers
 
 
@@ -36,7 +36,7 @@ class SpeechTests(unittest.TestCase):
         engine = Engine.__new__(Engine)
         engine.mode = "th"
         engine.frames = []
-        engine.thai = SimpleNamespace(finish=lambda: "แปดสิบห้า", stream=None)
+        engine.thai = SimpleNamespace(finish=lambda: "แปดสิบห้า", cancel=lambda: None)
         result = engine.finish()
         self.assertEqual(result["text"], "85")
         self.assertEqual(result["segments"], [{"language": "th", "text": "85"}])
@@ -48,7 +48,7 @@ class SpeechTests(unittest.TestCase):
         engine.np = np
         engine.mode = None
         engine.frames = []
-        engine.thai = SimpleNamespace(stream=None)
+        engine.thai = SimpleNamespace(cancel=lambda: None)
         engine.vad = lambda *_: True
         engine.vad_options = None
         calls = []

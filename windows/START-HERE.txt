@@ -1,60 +1,19 @@
-LOCAL TH-EN — WINDOWS OFFLINE DICTATION
+LOCAL TH-EN BASIC v1.6.0 — WINDOWS CPU
 
-1. Extract ALL files from LocalThEn-Basic-v1.5.1-Windows-x64.zip.
-2. Open LocalThEn.exe and wait for "Click to record".
-3. Click a text field in another app, hold your shortcut, speak, then release.
+Quit the old app using Tools → Quit. Extract ALL files into a NEW folder and open LocalThEn.exe.
+Wait for Click to record. Windows 10/11 x64 and .NET Framework 4.8 are required.
 
-DEFAULT SHORTCUTS
-Right Alt  — Thai (OpenThai 2.1 ASR Streaming INT8, th-mix (Thai + mixed English))
-Right Ctrl — English (raw Whisper transcript; no ChindaMT cleanup)
+Hold Right Alt for Thai/mixed speech (OpenThai 2.1 Offline INT8). The transcript appears after release.
+Hold Right Ctrl for English (raw Whisper output, with a live draft preview).
+Settings changes shortcuts and automatic copying/insertion. Translation uses local ChindaMT.
 
-Open Settings to change each shortcut. Use a different key for each mode.
-Save applies your shortcuts immediately and remembers them at the next launch.
-Choose the Thai or English shortcut for each recording.
-Thai cardinal numbers such as แปดสิบห้า become 85 automatically.
-Caps Lock works normally unless you assign it to Thai or English.
-CPU inference is fixed at 2 threads; no adjustment is required.
+Ctrl+Enter sends the MAIN NOTE to the scratchpad at its cursor, even when the cursor is already in the scratchpad.
+Existing selected scratchpad text is preserved; Ctrl+Z undoes the transfer.
+Shift+Enter in the main note remains an alternate shortcut.
+Adding text opens the initially collapsed scratchpad; its chevron closes it without clearing content.
+Save notes and scratchpad before quitting; text and audio are held in memory, with no automatic history.
 
-For English output from Thai speech, check "Auto translate Thai to English"
-in Settings and save. OpenThai 2.1 recognizes Thai; ChindaMT translates its transcript
-locally. This also applies to the Thai microphone preview. The option is off
-by default and remembered. Review translations before using them.
-
-ALL MODELS AND RUNTIMES ARE INCLUDED
-No separate model download, Python installation, Ollama, account or API key.
-No internet connection is required to use the extracted app.
-Models load at startup and stay in memory while paused or in the tray.
-Keep the entire extracted folder together; do not move just the EXE.
-
-The microphone button makes an in-app preview.
-Completed text is copied to the clipboard by default.
-Settings can turn copying off; existing saved preferences are retained.
-The tray is yellow while recording. It flashes green for 0.5 seconds as soon as
-the completed text is ready. Green means text has been generated.
-If you do not see the text in your app, press Ctrl+V. In Word for the web,
-click the document body in Editing mode before pasting.
-Copy text also copies the result manually.
-Closing the window keeps the app in the tray. Tools > Quit exits completely.
-Pause restores normal behavior of your selected shortcut keys.
-
-Windows 10/11 x64 with .NET Framework 4.8 is required. CPU only, no GPU needed.
-See README.md for operation, limitations and model details.
-Third-party model and runtime licenses are included.
-
-Project and downloads: https://github.com/amornj/local-th-en
-
-NEW WORKSPACE
-Choose Speak Thai or Speak English, then Transcript or Translation.
-English displays live raw Whisper text while recording; after release the final
-Whisper transcript is used directly, including its fillers and repeated words.
-ChindaMT runs only in Translation mode (Thai to English or English to Thai).
-Translation completion checks and retries still protect copying and insertion.
-Switch between transcript and cached translation without re-recording.
-Use Add to scratchpad to collect notes at the cursor. Save both editors as UTF-8 text.
-All inference is CPU-only.
-
-English automatic insertion appends one trailing space, including translated English. Thai output and the note editor remain unchanged.
-
-Shift+Enter in the main note adds it to the scratchpad and opens the panel.
-The scratchpad starts collapsed. Its chevron opens/closes it without clearing text.
-OpenThai model licensing: see THIRD-PARTY-NOTICES.md and models/openthai-2.1-streaming-int8/LICENSE.
+All models, private CPU runtime and DLLs are included. Keep the whole folder together.
+There is no runtime network, GPU, Python installation, account or API-key requirement.
+Review names, numbers, medical terms and translations before use.
+OpenThai licence and attribution: THIRD-PARTY-NOTICES.md and models/openthai-2.1-offline-int8/LICENSE.
