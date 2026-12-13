@@ -1,0 +1,11 @@
+{
+  "model_id": "geniustree/pruksa-stream",
+  "model_version": "3.0",
+  "revision": "c696e871dceaecdb7c15f6565459ae790d7de588",
+  "checkpoint": "pruksa_v3_stream_560ms.nemo",
+  "checkpoint_sha256": "63952899ff045cf921271787ce5f0f07bb34a01a835ec77fe85113f8553d0fed",
+  "directory": "pruksa-stream-v3-int8",
+  "chunk_size_ms": 560,
+  "license": "CC-BY-SA-4.0",
+  "source": "https://huggingface.co/geniustree/pruksa-stream"
+}

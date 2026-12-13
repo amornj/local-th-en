@@ -11,7 +11,7 @@ import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from thai_numbers import normalize_numbers
-from openthai_offline import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
+from pruksa import Engine as ThaiEngine, verify_model, RATE, MAX_SAMPLES
 
 CPU_THREADS = 2
 

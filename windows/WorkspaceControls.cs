@@ -61,7 +61,7 @@ namespace LocalThEn {
     public class NoteEditor : RichTextBox {
         public event Action SendNoteRequested;
         protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
-            if (keyData == (Keys.Control | Keys.Enter)) {
+            if (keyData == (Keys.Shift | Keys.Enter)) {
                 if (SendNoteRequested != null) SendNoteRequested();
                 return true;
             }

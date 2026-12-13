@@ -160,14 +160,14 @@ namespace LocalThEn {
                     editor.Text = "New recording";
                     Check(pad.Focused, "new main-note text leaves the scratchpad caret in place");
                     message = System.Windows.Forms.Message.Create(pad.Handle, 0x100, IntPtr.Zero, IntPtr.Zero);
-                    object[] padArguments = { message, System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Enter };
+                    object[] padArguments = { message, System.Windows.Forms.Keys.Shift | System.Windows.Forms.Keys.Enter };
                     handled = (bool)typeof(NoteEditor).GetMethod("ProcessCmdKey", flags).Invoke(pad, padArguments);
-                    Check(handled && pad.Text.Contains("New recording") && pad.Text.Contains("note"), "Ctrl+Enter in scratchpad sends the main note without replacing selected existing text");
-                    pad.Undo(); Check(pad.Text == "First note", "Ctrl+Enter transfer from scratchpad remains undoable");
+                    Check(handled && pad.Text.Contains("New recording") && pad.Text.Contains("note"), "Shift+Enter in scratchpad sends the main note without replacing selected existing text");
+                    pad.Undo(); Check(pad.Text == "First note", "Shift+Enter transfer from scratchpad remains undoable");
                     editor.Text = "Another recording";
                     pad.Select(pad.TextLength, 0);
                     typeof(NoteEditor).GetMethod("ProcessCmdKey", flags).Invoke(pad, padArguments);
-                    Check(pad.Text.Contains("Another recording") && !pad.Text.Contains("New recording"), "Ctrl+Enter works again after another recording while scratchpad retains focus");
+                    Check(pad.Text.Contains("Another recording") && !pad.Text.Contains("New recording"), "Shift+Enter works again after another recording while scratchpad retains focus");
                     pad.Undo();
                     toggle.PerformClick(); toggle.PerformClick();
                     Check((bool)field("scratchExpanded") && pad.Text == "First note", "manual open and close preserves edited contents");
@@ -312,15 +312,15 @@ namespace LocalThEn {
                 }
                 Check(SpeechWorker.Quote(@"C:\model files\") == "\"C:\\model files\\\\\"", "Windows argument quoting preserves a trailing backslash");
                 Check(SpeechWorker.Quote("a\"b") == "\"a\\\"b\"", "Windows argument quoting escapes embedded quotes");
-                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "openthai-2.1-offline-int8");
+                string application = Path.Combine(fixture, "dist", "Local TH-EN"), model = Path.Combine(fixture, "models", "pruksa-stream-v3-int8");
                 Directory.CreateDirectory(application); Directory.CreateDirectory(model);
                 Check(!RuntimePaths.IsSpeechModel(model), "incomplete model directories are rejected");
                 foreach (string name in RuntimePaths.SpeechFiles) File.WriteAllText(Path.Combine(model, name), "fixture");
                 Check(!RuntimePaths.IsSpeechModel(model), "unidentified weights are rejected");
-                File.WriteAllText(Path.Combine(model, "openthai-offline.json"), "{\"model_id\":\"typhoon-ai/typhoon-asr-streaming-nemotron-0.6b\"}");
+                File.WriteAllText(Path.Combine(model, "pruksa.json"), "{\"model_id\":\"typhoon-ai/typhoon-asr-streaming-nemotron-0.6b\"}");
                 Check(!RuntimePaths.IsSpeechModel(model), "previous Typhoon settings cannot select old weights");
-                File.WriteAllText(Path.Combine(model, "openthai-offline.json"), "{\"model_id\":\"iapp/OpenThai2.1-ASR-Offline-20261212\"}");
-                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find OpenThai weights and identity manifest");
+                File.WriteAllText(Path.Combine(model, "pruksa.json"), "{\"model_id\":\"geniustree/pruksa-stream\",\"revision\":\"c696e871dceaecdb7c15f6565459ae790d7de588\"}");
+                Check(RuntimePaths.FindSpeechModel(application) == model, "developer builds find Pruksa weights and identity manifest");
                 string python = Path.Combine(application, "runtime", "python", "python.exe");
                 Directory.CreateDirectory(Path.GetDirectoryName(python)); File.WriteAllText(python, "fixture");
                 Check(RuntimePaths.FindPython(application) == python, "bundled Python takes precedence over external installations");

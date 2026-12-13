@@ -1,19 +1,14 @@
-LOCAL TH-EN BASIC v1.6.0 — WINDOWS CPU
+LOCAL TH-EN BASIC v1.6.1 — WINDOWS x64
 
-Quit the old app using Tools → Quit. Extract ALL files into a NEW folder and open LocalThEn.exe.
-Wait for Click to record. Windows 10/11 x64 and .NET Framework 4.8 are required.
+Extract the entire ZIP into a new folder. Open LocalThEn.exe.
+Hold Right Alt for Thai/mixed speech with Pruksa Stream v3.0 live drafts.
+Hold Right Ctrl for English. Whisper drafts appear about every 3 seconds.
+Release the key for the final transcript. English transcript bypasses ChindaMT.
+Choose Translation for ChindaMT translation; switch back to Transcript for original words.
+Shift+Enter adds the MAIN NOTE at the scratchpad cursor from either editor.
+The scratchpad expands automatically. Ctrl+Z undoes insertion.
+Use Tools > Quit before changing versions. Save notes before quitting.
 
-Hold Right Alt for Thai/mixed speech (OpenThai 2.1 Offline INT8). The transcript appears after release.
-Hold Right Ctrl for English (raw Whisper output, with a live draft preview).
-Settings changes shortcuts and automatic copying/insertion. Translation uses local ChindaMT.
-
-Ctrl+Enter sends the MAIN NOTE to the scratchpad at its cursor, even when the cursor is already in the scratchpad.
-Existing selected scratchpad text is preserved; Ctrl+Z undoes the transfer.
-Shift+Enter in the main note remains an alternate shortcut.
-Adding text opens the initially collapsed scratchpad; its chevron closes it without clearing content.
-Save notes and scratchpad before quitting; text and audio are held in memory, with no automatic history.
-
-All models, private CPU runtime and DLLs are included. Keep the whole folder together.
-There is no runtime network, GPU, Python installation, account or API-key requirement.
-Review names, numbers, medical terms and translations before use.
-OpenThai licence and attribution: THIRD-PARTY-NOTICES.md and models/openthai-2.1-offline-int8/LICENSE.
+Powered by Pruksa-Stream Thai ASR by Genius-Tree Co., Ltd.
+https://huggingface.co/geniustree/pruksa-stream
+Model license: CC-BY-SA-4.0. See THIRD-PARTY-NOTICES.md and models/pruksa-stream-v3-int8/.

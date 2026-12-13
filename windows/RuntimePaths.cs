@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace LocalThEn {
     internal static class RuntimePaths {
-        internal static readonly string[] SpeechFiles = { "model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "openthai-offline.json" };
+        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "pruksa.json" };
         private static IEnumerable<string> Directories(string applicationDirectory) {
             var directory = new DirectoryInfo(applicationDirectory);
             for (int i = 0; directory != null && i < 3; i++, directory = directory.Parent) yield return directory.FullName;
@@ -14,19 +14,20 @@ namespace LocalThEn {
             return String.IsNullOrWhiteSpace(path) || Path.IsPathRooted(path) ? path : Path.Combine(directory, path);
         }
         internal static bool IsSpeechModel(string directory) {
-            return !String.IsNullOrWhiteSpace(directory) && SpeechFiles.All(name => File.Exists(Path.Combine(directory, name))) && IsOpenThai(directory);
+            return !String.IsNullOrWhiteSpace(directory) && SpeechFiles.All(name => File.Exists(Path.Combine(directory, name))) && IsPruksa(directory);
         }
-        private static bool IsOpenThai(string directory) {
+        private static bool IsPruksa(string directory) {
             try {
                 var data = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
-                    File.ReadAllText(Path.Combine(directory, "openthai-offline.json")));
+                    File.ReadAllText(Path.Combine(directory, "pruksa.json")));
                 return data != null && data.ContainsKey("model_id") &&
-                    Convert.ToString(data["model_id"]) == "iapp/OpenThai2.1-ASR-Offline-20261212";
+                    Convert.ToString(data["model_id"]) == "geniustree/pruksa-stream" &&
+                    data.ContainsKey("revision") && Convert.ToString(data["revision"]) == "c696e871dceaecdb7c15f6565459ae790d7de588";
             } catch (Exception) { return false; }
         }
         internal static string FindSpeechModel(string applicationDirectory) {
             foreach (string directory in Directories(applicationDirectory)) {
-                string candidate = Path.Combine(directory, "models", "openthai-2.1-offline-int8");
+                string candidate = Path.Combine(directory, "models", "pruksa-stream-v3-int8");
                 if (IsSpeechModel(candidate)) return candidate;
             }
             return "";

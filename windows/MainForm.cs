@@ -108,7 +108,7 @@ namespace LocalThEn {
             emptyState.Click += delegate { emptyState.Hide(); output.Focus(); };
             output.Enter += delegate { emptyState.Hide(); }; output.LostFocus += delegate { RefreshState(); };
             editorHost.Controls.Add(output); editorHost.Controls.Add(emptyState); noteLayout.Controls.Add(editorHost, 0, 2);
-            pushButton = Theme.Button("Add to scratchpad  →   Ctrl+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
+            pushButton = Theme.Button("Add to scratchpad  →   Shift+Enter"); pushButton.Name = "addToScratchpad"; pushButton.Dock = DockStyle.Fill; pushButton.Height = 38;
             pushButton.ForeColor = Theme.Accent; pushButton.Click += delegate { PushToScratchpad(); }; noteLayout.Controls.Add(pushButton, 0, 3);
             workspace.Controls.Add(notePanel, 0, 0);
             scratchPanel = new SurfacePanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 18, 16), Margin = new Padding(8, 0, 0, 0) };
@@ -238,7 +238,7 @@ namespace LocalThEn {
             note = new NoteDocument(settings.PreviewMode, ""); SetOutput(""); error.Text = ""; detail.Text = ""; destination = null; output.Focus(); RefreshState();
         }
         protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
-            if (keyData == (Keys.Control | Keys.Enter) || (keyData == (Keys.Shift | Keys.Enter) && output.ContainsFocus)) {
+            if (keyData == (Keys.Shift | Keys.Enter)) {
                 PushToScratchpad(); return true;
             }
             return base.ProcessCmdKey(ref message, keyData);
@@ -428,7 +428,7 @@ namespace LocalThEn {
             try {
                 foreach (DictationMode mode in new[] { DictationMode.Thai, DictationMode.English })
                     if ((await speech.Transcribe(new byte[32000], mode)).text != "") throw new InvalidOperationException("The model returned text for silence. Reload models.");
-                if (!exiting) error.Text = "Speech worker passed: OpenThai 2.1 and Whisper ready on CPU; silence rejected.";
+                if (!exiting) error.Text = "Speech worker passed: Pruksa Stream 3.0 and Whisper ready on CPU; silence rejected.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }
         }
@@ -473,7 +473,7 @@ namespace LocalThEn {
             toggleMenu.Text = enabled ? "Pause Local TH-EN" : "Resume Local TH-EN";
             settingsButton.Enabled = !busy && !recording && !loading && !testing;
             retrySetup.Visible = !loading && !ready; retrySetup.Enabled = !busy && !recording && !testing;
-            modelStatus.Text = loading ? "OpenThai 2.1 + Whisper + ChindaMT · Loading." : ready ? "OpenThai 2.1 Offline · INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
+            modelStatus.Text = loading ? "Pruksa Stream 3.0 + Whisper + ChindaMT · Loading." : ready ? "Pruksa Stream 3.0 · Streaming INT8 + Whisper tiny + ChindaMT 0.8B · CPU" : "CPU models need setup";
             modelStatus.ForeColor = ready ? Theme.Ready : Theme.Muted;
             bool editable = !recording && !busy;
             output.ReadOnly = !editable;
@@ -485,7 +485,7 @@ namespace LocalThEn {
             transcriptButton.Selected = !translated; translationButton.Selected = translated;
             string sourceLanguage = recording ? (recordingMode == DictationMode.Thai ? "th" : "en") : String.IsNullOrWhiteSpace(note.Transcript) ? settings.PreviewMode : note.Language;
             translationButton.Text = "Translation  → " + (sourceLanguage == "th" ? "EN" : "TH");
-            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "OpenThai Offline · Recording audio") :
+            outputLabel.Text = recording ? (recordingMode == DictationMode.English ? "Whisper live transcript · Draft" : "Pruksa live transcript · Draft") :
                 String.IsNullOrWhiteSpace(note.Transcript) ? "Text · Editable" : (note.Translated ? (note.Language == "th" ? "English translation" : "Thai translation") : (note.Language == "th" ? "Thai transcript" : "English transcript")) + " · Editable";
             mic.AccessibleName = recording ? "Stop recording" : "Start recording";
             emptyState.Visible = output.TextLength == 0 && !output.Focused; if (emptyState.Visible) emptyState.BringToFront(); error.Visible = error.Text.Length > 0;

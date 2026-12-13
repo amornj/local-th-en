@@ -2,13 +2,14 @@
 
 Local TH-EN adapts the native Windows dictation application in the user's `local-wispr` project. It uses Windows/.NET Framework APIs for the window, audio input, keyboard hook and Unicode insertion.
 
-## OpenThai 2.1 ASR Offline
+## Pruksa-Stream v3.0
 
-Developed by iApp, launched with AIEAT. Source: https://huggingface.co/iapp/OpenThai2.1-ASR-Offline-20261212
-OpenThai Community License 1.1; original LICENSE, NOTICE and source model card are retained in `models/openthai-2.1-offline-int8`.
-The model is based on OpenAI Whisper large-v3-turbo (MIT) and a public Thai fine-tune; see the original NOTICE for all third-party credits.
-Local TH-EN changes: CTranslate2 INT8 CPU conversion, greedy Thai transcription with VAD/28-second chunks, the 16-token repetition guard, Unicode normalization and Thai repetition/number cleanup. Source and converted-model hashes and converter versions are in `openthai-offline.json`.
-Not endorsed by iApp, AIEAT or OpenAI. The licence's organisational revenue/budget conditions still apply to operational/commercial use; see the included licence.
+Powered by Pruksa-Stream Thai ASR by Genius-Tree Co., Ltd.
+https://huggingface.co/geniustree/pruksa-stream
+
+Derived from NECTEC Pathumma ASR Streaming (https://huggingface.co/nectec/Pathumma-asr-streaming-th-0.6b), built on NVIDIA NeMo FastConformer-RNNT. Model weights: CC-BY-SA-4.0; framework: Apache-2.0. Original NOTICE, model card and full model license are bundled in models/pruksa-stream-v3-int8.
+
+Local TH-EN changes: separate decoder/joiner ONNX export, cache-aware 560 ms streaming, dynamic INT8 CPU quantization, greedy decoding, onset padding and end-of-stream flush. The derivative model weights remain CC-BY-SA-4.0. Original checkpoint revision/checksum and converted-file hashes are in pruksa.json. No endorsement by Genius-Tree, NECTEC or NVIDIA is implied.
 
 ## Speech runtime
 
