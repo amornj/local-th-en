@@ -98,8 +98,7 @@ def export(destination):
     for name in ('README.md', 'NOTICE', 'SHA256SUMS.txt'):
         source = hf_hub_download(lock['model_id'], name, revision=lock['revision'])
         shutil.copyfile(source, destination / ('MODEL-CARD.md' if name == 'README.md' else name))
-    with urllib.request.urlopen('https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt', timeout=90) as response:
-        (destination / 'LICENSE.txt').write_bytes(response.read())
+    shutil.copyfile(ROOT / 'licenses/Pruksa-CC-BY-SA-4.0.txt', destination / 'LICENSE.txt')
     (destination / 'LOCAL-TH-EN-NOTICE.txt').write_text(
         'Powered by Pruksa-Stream Thai ASR by Genius-Tree Co., Ltd.\n'
         'https://huggingface.co/geniustree/pruksa-stream\n'

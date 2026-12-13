@@ -27,7 +27,7 @@ foreach ($asset in @(@("$app/models/$($lock.chinda.file)", $lock.chinda.sha256),
 }
 ./scripts/build-windows.ps1 -Test -OutputDirectory $app
 if ((Get-Item "$app/LocalThEn.exe").VersionInfo.FileVersion -ne '1.6.1.0') { throw 'Wrong executable version.' }
-foreach ($test in @('SpeechUnitTests.py','PruksaUnitTests.py','PruksaTextTests.py')) {
+foreach ($test in @('SpeechUnitTests.py','PruksaUnitTests.py','OpenThaiTextTests.py')) {
     & $python -I -B "Tests/$test"
     if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: $test" }
 }
