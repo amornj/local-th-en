@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test, [string]$OutputDirectory = '')
+param([switch]$Test, [switch]$TestPasteCompatibility, [string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'This build requires Windows x64 and .NET Framework 4.8.' }
@@ -42,4 +42,12 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'Test build failed.' }
     & (Join-Path $testDirectory 'WindowsTests.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed.' }
+}
+if ($TestPasteCompatibility) {
+    $testDirectory = Join-Path $projectRoot '.build\tests'
+    New-Item -ItemType Directory -Force -Path $testDirectory | Out-Null
+    & $compiler @common /target:exe /main:LocalThEn.PasteCompatibilityTests "/out:$testDirectory\PasteCompatibilityTests.exe" @sources (Join-Path $projectRoot 'Tests\PasteCompatibilityTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Compatibility paste test build failed.' }
+    & (Join-Path $testDirectory 'PasteCompatibilityTests.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Compatibility paste integration tests failed.' }
 }

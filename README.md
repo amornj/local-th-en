@@ -1,10 +1,12 @@
-# Local TH-EN Basic v1.6.1
+# Local TH-EN Basic v1.6.2
 
-[Download complete Windows x64 ZIP](https://github.com/amornj/local-th-en/releases/download/v1.6.1/LocalThEn-Basic-v1.6.1-Windows-x64.zip)
+[Download complete Windows x64 ZIP](https://github.com/amornj/local-th-en/releases/download/v1.6.2/LocalThEn-Basic-v1.6.2-Windows-x64.zip)
 
 Pruksa Stream v3.0 provides Thai/mixed speech live drafts using CPU INT8. English uses raw Whisper tiny with live previews; ChindaMT 0.8B is used for translation. Shift+Enter adds the main note to the scratchpad from either editor. Extract the complete ZIP into a new folder and open LocalThEn.exe.
 
 Powered by Pruksa-Stream Thai ASR by Genius-Tree Co., Ltd. — https://huggingface.co/geniustree/pruksa-stream. Model weights and the derivative conversion are CC-BY-SA-4.0. See windows/THIRD-PARTY-NOTICES.md for attribution and bundled terms. Build and release: .github/workflows/windows-pruksa-release.yml; source setup: scripts/setup.ps1.
+
+If dictation stays in the clipboard but does not appear in your text box, enable **Settings > Send Ctrl+V to paste text (compatibility mode)** and save. This setting defaults to off and is saved per PC. Compatibility mode copies the result even when auto-copy is off, bypasses text-field accessibility checks, and sends Ctrl+V once. Keep the same text box and cursor selected until pasting finishes. It checks the native window/control, but cannot detect moving between web fields that share one native control or moving the caret. It does not confirm insertion or retry automatically. Tools > Test insertion uses this setting too.
 
 The following older release notes document previous versions.
 

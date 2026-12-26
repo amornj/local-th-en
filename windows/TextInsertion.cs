@@ -16,6 +16,18 @@ namespace LocalThEn {
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+        [StructLayout(LayoutKind.Sequential)] private struct GuiThreadInfo {
+            public uint size, flags;
+            public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+            public int left, top, right, bottom;
+        }
+        public static IntPtr FocusedControl(IntPtr window) {
+            uint process;
+            uint thread = GetWindowThreadProcessId(window, out process);
+            var info = new GuiThreadInfo { size = (uint)Marshal.SizeOf(typeof(GuiThreadInfo)) };
+            return thread != 0 && GetGUIThreadInfo(thread, ref info) ? info.focus : IntPtr.Zero;
+        }
         [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
         [StructLayout(LayoutKind.Sequential)] public struct KeyboardInput {
             public ushort key, scan; public uint flags, time; public UIntPtr extra;
@@ -62,6 +74,8 @@ namespace LocalThEn {
 
     public sealed class TextDestination {
         public IntPtr Window;
+        public bool PasteCompatibilityMode;
+        public IntPtr FocusedControl;
         public AutomationElement Element;
         public int[] RuntimeId;
         public string Before;
@@ -90,14 +104,22 @@ namespace LocalThEn {
             }
             return await completion.Task.ConfigureAwait(false);
         }
-        public static Task<TextDestination> CaptureAsync() {
+        public static Task<TextDestination> CaptureAsync(bool pasteCompatibilityMode = false) {
             IntPtr window = Native.GetForegroundWindow();
+            if (pasteCompatibilityMode) {
+                // Do not queue behind an unavailable accessibility provider.
+                if (window == IntPtr.Zero || Native.IsOwnWindow(window)) return Task.FromResult<TextDestination>(null);
+                IntPtr control = Native.FocusedControl(window);
+                if (control == IntPtr.Zero) return Task.FromException<TextDestination>(new InvalidOperationException("Click the destination text box before recording."));
+                return Task.FromResult(new TextDestination { Window = window, FocusedControl = control, PasteCompatibilityMode = true });
+            }
             return Run(token => {
                 if (Native.GetForegroundWindow() != window) throw new InvalidOperationException("The destination changed before recording started.");
                 return Capture();
             });
         }
         public static async Task<bool> StillFocusedAsync(TextDestination destination) {
+            if (destination != null && destination.PasteCompatibilityMode) return StillFocused(destination);
             try { return await Run(token => StillFocused(destination)).ConfigureAwait(false); }
             catch (Exception) { return false; }
         }
@@ -148,6 +170,8 @@ namespace LocalThEn {
         }
         public static bool StillFocused(TextDestination destination) {
             if (destination == null || Native.GetForegroundWindow() != destination.Window) return false;
+            if (destination.PasteCompatibilityMode)
+                return destination.FocusedControl != IntPtr.Zero && Native.FocusedControl(destination.Window) == destination.FocusedControl;
             try {
                 AutomationElement current = AutomationElement.FocusedElement;
                 if (current == null || current.Current.IsPassword || !current.GetRuntimeId().SequenceEqual(destination.RuntimeId)) return false;
@@ -161,6 +185,18 @@ namespace LocalThEn {
         public static async Task<bool> Insert(string text, TextDestination destination, bool useCopiedText = false) {
             for (int i = 0; Native.ModifiersDown() && i < 30; i++) await Task.Delay(30);
             if (Native.ModifiersDown()) throw new InvalidOperationException("Release modifier keys and keep the cursor in place. Your text is ready here.");
+            if (destination != null && destination.PasteCompatibilityMode) {
+                // The clipboard is prepared on the STA by the caller. Never fall
+                // back to typing or retry after an unconfirmed paste.
+                if (!useCopiedText || !Clipboard.ContainsText() || Clipboard.GetText() != text)
+                    throw new InvalidOperationException("The clipboard changed before pasting. Use Copy text to copy this result again.");
+                uint sequence = Native.GetClipboardSequenceNumber();
+                if (!StillFocused(destination)) throw new InvalidOperationException("The destination changed. Your text is ready to paste manually with Ctrl+V.");
+                if (Native.ModifiersDown() || Native.GetClipboardSequenceNumber() != sequence)
+                    throw new InvalidOperationException("The keyboard or clipboard changed before pasting. Use Ctrl+V manually.");
+                Native.SendPaste();
+                return false; // No accessibility readback is required in this mode.
+            }
             uint clipboardSequence = 0;
             if (useCopiedText) {
                 if (!Clipboard.ContainsText() || Clipboard.GetText() != text) throw new InvalidOperationException("The clipboard changed before insertion. Use Copy text to copy this result again.");

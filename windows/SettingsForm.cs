@@ -47,6 +47,9 @@ namespace LocalThEn {
             var insert = new CheckBox { Text = "Insert at the cursor after shortcut recording", Checked = settings.AutoInsert, AutoSize = true };
             var copy = new CheckBox { Text = "Copy completed text to the clipboard", Checked = settings.AutoCopy, AutoSize = true };
             table.Controls.Add(insert); table.Controls.Add(copy);
+            var paste = new CheckBox { Name = "PasteCompatibilityMode", Text = "Send Ctrl+V to paste text (compatibility mode)", Checked = settings.PasteCompatibilityMode, AutoSize = true };
+            table.Controls.Add(paste);
+            table.Controls.Add(new Label { Text = "Enable if text stays in the clipboard but does not appear in your app.\nThis mode copies the result even with auto-copy off. Keep the cursor in place\nuntil pasting finishes; text-field accessibility checks are skipped.", AutoSize = true, ForeColor = Theme.Muted });
             table.Controls.Add(new Label { Text = "CPU inference only · All three models stay loaded.\nThai: Pruksa Stream 3.0 (live drafts) · English: raw Whisper tiny transcript\nTranslation only: ChindaMT 0.8B\nPause the app to use your selected keys normally.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 12, 0, 12) });
             var save = Theme.Button("Save settings"); save.AutoSize = true;
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(28, 8, 28, 8), BackColor = Theme.Paper };
@@ -66,6 +69,7 @@ namespace LocalThEn {
                     settings.Microphone = microphone.SelectedIndex - 1;
                     settings.PreviewMode = preview.SelectedIndex == 1 ? "en" : "th";
                     settings.AutoInsert = insert.Checked; settings.AutoCopy = copy.Checked;
+                    settings.PasteCompatibilityMode = paste.Checked;
                     settings.AutoTranslateThaiToEnglish = translate.Checked;
                     settings.AutoTranslateEnglishToThai = translateEnglish.Checked;
                     settings.Save(); Saved = true; Close();

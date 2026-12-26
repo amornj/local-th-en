@@ -311,7 +311,7 @@ namespace LocalThEn {
                     !settings.AutoInsert ? "Automatic insertion is turned off in Settings." : "";
                 destination = null; destinationCancelled = false; destinationGeneration++;
                 destinationWindow = Native.GetForegroundWindow();
-                destinationCapture = shortcut && settings.AutoInsert ? TextInsertion.CaptureAsync() : null;
+                destinationCapture = shortcut && settings.AutoInsert ? TextInsertion.CaptureAsync(settings.PasteCompatibilityMode) : null;
                 recordingMode = mode;
                 settings.PreviewMode = mode == DictationMode.Thai ? "th" : "en";
                 translateRecording = mode == DictationMode.Thai ? settings.AutoTranslateThaiToEnglish : settings.AutoTranslateEnglishToThai;
@@ -352,8 +352,9 @@ namespace LocalThEn {
                     catch (Exception ex) { insertionReason = ex.Message; error.Text = insertionReason; }
                 }
                 string insertionText = fromShortcut && settings.AutoInsert ? note.InsertionText : text;
-                bool copied = settings.AutoCopy && CopyText(insertionText);
-                string clipboardWarning = settings.AutoCopy && !copied ? error.Text : "";
+                bool needsClipboard = settings.AutoCopy || (fromShortcut && settings.AutoInsert && settings.PasteCompatibilityMode);
+                bool copied = needsClipboard && CopyText(insertionText);
+                string clipboardWarning = needsClipboard && !copied ? error.Text : "";
                 textReady = true; indicatorUntil = DateTime.UtcNow.AddMilliseconds(500); RefreshState();
                 detail.Text = "Finished in " + clock.Elapsed.TotalSeconds.ToString("0.00") + " s after release  ·  " + (translating ? (recordingMode == DictationMode.Thai ? "Thai → English" : "English → Thai") : result.language == "th" ? "Thai" : "English") + "  ·  CPU";
                 if (destination != null) {
@@ -436,12 +437,13 @@ namespace LocalThEn {
             if (busy || recorder.Recording || testing) return;
             testing = true; RefreshState();
             try {
-                for (int i = 10; i > 0; i--) { error.Text = "Insertion test in " + i + " s. Click a text field in another app. The Thai/English sample uses your copy setting."; await Task.Delay(1000); if (exiting) return; }
-                var target = await TextInsertion.CaptureAsync();
+                for (int i = 10; i > 0; i--) { error.Text = "Insertion test in " + i + " s. Click a text field in another app. The sample uses your insertion settings."; await Task.Delay(1000); if (exiting) return; }
+                var target = await TextInsertion.CaptureAsync(settings.PasteCompatibilityMode);
                 if (target == null) throw new InvalidOperationException("Click an editable text field before the test ends.");
                 const string sample = "ทดสอบภาษาไทย English 🩺";
-                if (settings.AutoCopy) Clipboard.SetText(sample);
-                bool result = await TextInsertion.Insert(sample, target, settings.AutoCopy);
+                bool copySample = settings.AutoCopy || settings.PasteCompatibilityMode;
+                if (copySample) Clipboard.SetText(sample);
+                bool result = await TextInsertion.Insert(sample, target, copySample);
                 if (!exiting) error.Text = result ? "Thai/English insertion confirmed in the destination field." : "Test sent. Check the destination field.";
             } catch (Exception ex) { if (!exiting) error.Text = ex.Message; }
             finally { testing = false; if (!exiting) RefreshState(); }

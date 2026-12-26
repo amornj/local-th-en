@@ -228,6 +228,7 @@ namespace LocalThEn {
             string fixture = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "paths-" + Guid.NewGuid().ToString("N"));
             try {
                 var settings = new Settings();
+                Check(!settings.PasteCompatibilityMode, "compatibility paste is opt-in for new settings");
                 Check(settings.PreviewMode == "th", "preview defaults to explicit Thai");
                 Check(!settings.AutoTranslateThaiToEnglish, "Thai-to-English translation is off by default");
                 Check(Enum.GetValues(typeof(DictationMode)).Length == 2, "only Thai and English dictation modes exist");
@@ -260,9 +261,12 @@ namespace LocalThEn {
                 var roundtrip = preferencesJson.Deserialize<Settings>(preferencesJson.Serialize(customSettings)); roundtrip.Normalize();
                 Check(roundtrip.ThaiHotkey == 0x77 && roundtrip.EnglishHotkey == 0x78, "both custom keys survive preference serialization");
                 Check(roundtrip.AutoTranslateThaiToEnglish, "enabled Thai translation survives preference serialization");
+                customSettings.PasteCompatibilityMode = true;
+                Check(preferencesJson.Deserialize<Settings>(preferencesJson.Serialize(customSettings)).PasteCompatibilityMode, "compatibility paste survives preference serialization");
                 var legacy = preferencesJson.Deserialize<Settings>("{\"CpuThreads\":8,\"AutoHotkey\":121,\"PreviewMode\":\"auto\",\"ThaiHotkey\":119,\"EnglishHotkey\":120}"); legacy.Normalize();
                 Check(legacy.ThaiHotkey == 0x77 && legacy.EnglishHotkey == 0x78 && legacy.PreviewMode == "th" && Settings.CpuThreads == 2, "old automatic mode and thread preferences are ignored while Thai/English keys survive");
                 Check(!legacy.AutoTranslateThaiToEnglish, "existing preferences keep Thai output until translation is enabled");
+                Check(!legacy.PasteCompatibilityMode, "existing preferences keep normal insertion until compatibility paste is enabled");
                 var saved = preferencesJson.Serialize(legacy);
                 Check(!saved.Contains("CpuThreads") && !saved.Contains("AutoHotkey"), "removed automatic and CPU preferences are not saved again");
                 roundtrip.EnglishHotkey = roundtrip.ThaiHotkey; roundtrip.Normalize();

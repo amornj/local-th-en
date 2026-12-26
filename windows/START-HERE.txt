@@ -1,4 +1,4 @@
-LOCAL TH-EN BASIC v1.6.1 — WINDOWS x64
+LOCAL TH-EN BASIC v1.6.2 — WINDOWS x64
 
 Extract the entire ZIP into a new folder. Open LocalThEn.exe.
 Hold Right Alt for Thai/mixed speech with Pruksa Stream v3.0 live drafts.
@@ -7,6 +7,9 @@ Release the key for the final transcript. English transcript bypasses ChindaMT.
 Choose Translation for ChindaMT translation; switch back to Transcript for original words.
 Shift+Enter adds the MAIN NOTE at the scratchpad cursor from either editor.
 The scratchpad expands automatically. Ctrl+Z undoes insertion.
+If text stays in the clipboard, enable Settings > Send Ctrl+V to paste text
+(compatibility mode), then Save settings. Keep the text box and cursor in place.
+This mode copies the result even if auto-copy is off. Test with Tools > Test insertion.
 Use Tools > Quit before changing versions. Save notes before quitting.
 
 Powered by Pruksa-Stream Thai ASR by Genius-Tree Co., Ltd.
