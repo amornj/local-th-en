@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -34,6 +35,7 @@ namespace LocalThEn {
         }
         [STAThread]
         private static int Main(string[] args) {
+            Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length > 0 && args[0] == "--target") {
                 using (var form = new Form { Text = "Local TH-EN paste verification", Width = 500, Height = 180 }) {
                     var edit = new PasteBox { Dock = DockStyle.Fill, TabStop = true };
@@ -50,7 +52,7 @@ namespace LocalThEn {
             uint lastClipboard = Native.GetClipboardSequenceNumber();
             try {
                 previous = Clipboard.GetDataObject(); capturedClipboard = true;
-                target = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--target") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true });
+                target = Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--target") { UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, CreateNoWindow = true });
                 string[] handles = Await(target.StandardOutput.ReadLineAsync()).Split(',');
                 IntPtr window = new IntPtr(Int64.Parse(handles[0]));
                 IntPtr control = new IntPtr(Int64.Parse(handles[1]));
@@ -72,7 +74,8 @@ namespace LocalThEn {
                         const string sample = "Thai \u0e44\u0e17\u0e22 English 85 ";
                         Clipboard.SetText(sample); lastClipboard = Native.GetClipboardSequenceNumber();
                         Check(!Await(TextInsertion.Insert(sample, destination, true)), "compatibility sends without requiring accessibility readback");
-                        Check(Await(target.StandardOutput.ReadLineAsync()) == sample, "real Ctrl+V inserts exact Thai/English clipboard text once");
+                        string received = Await(target.StandardOutput.ReadLineAsync());
+                        Check(received == sample, "real Ctrl+V inserts exact Thai/English clipboard text once; received: " + received);
                         Clipboard.SetText("changed"); lastClipboard = Native.GetClipboardSequenceNumber();
                         bool refused = false;
                         try { Await(TextInsertion.Insert(sample, destination, true)); } catch (InvalidOperationException) { refused = true; }
