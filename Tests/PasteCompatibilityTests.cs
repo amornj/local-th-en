@@ -33,13 +33,21 @@ namespace LocalThEn {
                 base.WndProc(ref message);
             }
         }
+        private sealed class TargetForm : Form {
+            public Control Other;
+            protected override void WndProc(ref Message message) {
+                if (message.Msg == 0x8001) { message.Result = Other.Focus() ? new IntPtr(1) : IntPtr.Zero; return; }
+                base.WndProc(ref message);
+            }
+        }
         [STAThread]
         private static int Main(string[] args) {
             Console.OutputEncoding = new UTF8Encoding(false);
             if (args.Length > 0 && args[0] == "--target") {
-                using (var form = new Form { Text = "Local TH-EN paste verification", Width = 500, Height = 180 }) {
+                using (var form = new TargetForm { Text = "Local TH-EN paste verification", Width = 500, Height = 180 }) {
                     var edit = new PasteBox { Dock = DockStyle.Fill, TabStop = true };
                     var other = new Button { Text = "Other control", Dock = DockStyle.Bottom };
+                    form.Other = other;
                     form.Controls.Add(edit); form.Controls.Add(other);
                     form.Shown += delegate { form.Activate(); edit.Focus(); Console.WriteLine(form.Handle.ToInt64() + "," + edit.Handle.ToInt64() + "," + other.Handle.ToInt64()); Console.Out.Flush(); };
                     Application.Run(form);
@@ -80,7 +88,7 @@ namespace LocalThEn {
                         bool refused = false;
                         try { Await(TextInsertion.Insert(sample, destination, true)); } catch (InvalidOperationException) { refused = true; }
                         Check(refused, "changed clipboard is rejected before sending a shortcut");
-                        SendMessage(window, 0x0028, other, new IntPtr(1)); // WM_NEXTDLGCTL
+                        Check(SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero) != IntPtr.Zero && Native.FocusedControl(window) == other, "fixture moves focus to another native control");
                         Check(!Await(TextInsertion.StillFocusedAsync(destination)), "moving to another native control cancels insertion");
                         Clipboard.SetText(sample); lastClipboard = Native.GetClipboardSequenceNumber();
                         refused = false;
